@@ -183,7 +183,7 @@
     if (ME.admin) h += '<a class="admin-link" href="admin.html"><span aria-hidden="true">🛠</span><b>لوحة الإدارة</b><small>من أنجز ومن لم ينجز، والنِّسَب، والرسائل</small><i aria-hidden="true">←</i></a>';
     var stk = streak(), c;
     h += '<section class="card today-card hero">';
-    h += '<div class="hero-top"><b>السلام عليكم، ' + esc(ME.student.name) + '</b><span>' + esc(ar(ME.student.track)) + '، ' + dayName(t) + ' ' + dateTxt(t) + '</span></div>';
+    h += '<div class="hero-top"><b>السلام عليكم، ' + esc(ME.student.name) + '</b><span>' + esc(ar(ME.student.track)) + '، ' + dayName(t) + ' ' + dateTxt(t) + '</span><button class="hero-edit" type="button" data-act="profile">✏️ تعديل بياناتي</button></div>';
     if (fri) h += '<p class="hero-note">اليوم يوم الاستدراك: كل ورد فاتك تنجزه اليوم يُحسب بعشر نقاط.</p>';
     h += '<div class="hero-task"><span class="small">المطلوب منك اليوم</span>';
     if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>'; }
@@ -430,6 +430,26 @@
         return '<button class="rate r-' + r[0] + '" type="button" data-act="rate" data-n="' + n + '" data-r="' + r[0] + '"><b>' + r[1] + '</b><span>' + r[2] + '</span></button>';
       }).join('') + '</div><button class="btn ghost" type="button" data-act="close">إلغاء</button>');
   }
+  /* تعديل البيانات: الاسم والمسار متى شاء، والجنس مرة واحدة (يحدد قسم الترتيب). الخادم يتحقق من كل ذلك أيضًا */
+  function profileSheet() {
+    var st = ME.student, once = !!st.gonce;
+    function chips(act, list, cur, off) {
+      return '<div class="seg pf-seg" role="group">' + list.map(function (v) {
+        return '<button type="button" data-act="' + act + '" data-v="' + v + '" aria-pressed="' + (v === cur) + '"' + (off ? ' disabled' : '') + '>' + esc(ar(v)) + '</button>';
+      }).join('') + '</div>';
+    }
+    sheet('<h2>بياناتي</h2><p class="muted small">نقاطك وتقدّمك لا تتغير بالتعديل.</p><div class="pf">' +
+      '<label class="pf-row"><span class="lbl">الاسم كما يظهر لزملائك في الترتيب</span><input id="pfName" type="text" maxlength="40" autocomplete="off" value="' + esc(st.name) + '"></label>' +
+      '<div class="pf-row"><span class="lbl">المسار</span>' + chips('pf-track', ['إثمار ١', 'إثمار ٢', 'إثمار ٣'], st.track) + '</div>' +
+      '<div class="pf-row"><span class="lbl">الجنس</span>' + chips('pf-gender', ['ذكر', 'أنثى'], st.gender, once) +
+      '<p class="pf-note" id="pfNote">' + (once ? 'غيّرت الجنس من قبل، فلا يتغير إلا عن طريق إدارة المسابقة.' : 'الجنس يُغيَّر مرة واحدة فقط، لأنه يحدد قسمك في الترتيب.') + '</p></div></div>' +
+      '<div class="stack"><button class="btn wide" type="button" data-act="pf-save">حفظ</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button></div>');
+  }
+  function pfPick(b) {
+    b.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    var sv = document.querySelector('[data-act="pf-save"]'); if (sv) { delete sv.dataset.sure; sv.textContent = 'حفظ'; }
+  }
+  function pfVal(act) { var x = document.querySelector('[data-act="' + act + '"][aria-pressed="true"]'); return x ? x.dataset.v : ''; }
   function doneSuccess(n, wasDone) {
     var d = done(n);
     if (wasDone) { closeSheet(); toast('عُدّل التقييم'); return; }
@@ -784,6 +804,20 @@
         if (S.focus) stopFocus();
         render(); doneSuccess(n, wasDone);
       }).catch(function (err) { document.querySelectorAll('.rates button').forEach(function (x) { x.disabled = false; }); b.classList.remove('busy'); toast(err.message); });
+    }
+    else if (a === 'profile') profileSheet();
+    else if (a === 'pf-track' || a === 'pf-gender') pfPick(b);
+    else if (a === 'pf-save') {
+      var pf = { name: ($('#pfName').value || '').trim(), track: pfVal('pf-track'), gender: pfVal('pf-gender') };
+      if (pf.gender !== ME.student.gender && !b.dataset.sure) {
+        b.dataset.sure = '1'; b.textContent = 'تأكيد: غيّر الجنس واحفظ';
+        $('#pfNote').textContent = 'ستنتقل إلى ترتيب ' + (pf.gender === 'أنثى' ? 'الطالبات' : 'الطلاب') + '، ولا يتغير الجنس بعد ذلك. اضغط التأكيد إن كنت متأكدًا.';
+        $('#pfNote').classList.add('warn'); return;
+      }
+      b.disabled = true; b.classList.add('busy');
+      Api.call('profile', pf).then(function (res) {
+        ME = res; wrote = true; saveBoot(); closeSheet(); render(); toast('حُفظت بياناتك');
+      }).catch(function (err) { b.disabled = false; b.classList.remove('busy'); toast(err.message); });
     }
     else if (a === 'rank') {
       S.rankTrack = b.dataset.track;

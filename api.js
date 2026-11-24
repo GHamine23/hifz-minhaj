@@ -111,6 +111,13 @@ var Api = (function () {
           return res(boot(s));
         }
         if (a === 'srs') { s.srs = body.srs; store('hm.demo', s); return res({ ok: true }); }
+        if (a === 'profile') {
+          var nm = String(body.name || '').replace(/\s+/g, ' ').trim();
+          if (nm.length < 2 || nm.length > 40) return rej(new Error('اكتب اسمك بين حرفين وأربعين حرفًا.'));
+          if (body.gender !== s.student.gender) { if (s.student.gonce) return rej(new Error('غيّرت الجنس من قبل، وهو لا يتغير إلا مرة واحدة.')); s.student.gonce = true; s.student.gender = body.gender; }
+          s.student.name = nm; s.student.track = body.track || s.student.track; store('hm.demo', s);
+          return res(boot(s));
+        }
         if (a === 'rank') return res({ ok: true, rank: rankOf(s, body.track) });
         if (a === 'admin') return res(demoAdmin());
         if (a === 'admin.send') {

@@ -443,3 +443,15 @@ body.focus .sbar{bottom:0}
 .go-bar{padding-top:6px}
 .pl-video iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#000}
 .player.watch .pl-main,.player.watch .pl-seek,.player.watch [data-act="pl-back"]{display:none}
+
+/* ===== تعديل البيانات ===== */
+.hero-edit{flex-basis:100%;justify-self:start;margin-top:2px;border:0;background:none;padding:2px 0;color:#f3d9e4;font-size:.82rem;font-weight:700;text-decoration:underline;text-underline-offset:3px;text-align:start}
+.hero-edit:hover{color:#fff}
+.pf{display:grid;gap:14px;margin:12px 0 16px}
+.pf-row{display:grid;gap:6px}
+.pf-row input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--surface)}
+.pf-row input:focus{outline:2px solid var(--primary);outline-offset:1px}
+.pf-seg button{padding:6px 16px;font-size:.9rem}
+.pf-seg button:disabled{opacity:.55}
+.pf-note{font-size:.8rem;color:var(--ink-2);margin:0}
+.pf-note.warn{color:var(--accent-ink,#b45309);font-weight:700}

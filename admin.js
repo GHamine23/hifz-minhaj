@@ -189,7 +189,7 @@
   /* ---------- معاينة الاختبار كما يراه الطالب ----------
      في جهاز المدير فقط: لا يُرسل شيء إلى الخادم، ولا تُحسب محاولة. وفي آخرها الدرجة، ثم مراجعة كل سؤال بإجابته الصحيحة. */
   function startPreview(n) {
-    var t = testOf(n), qs = t.questions || getDraft(n); if (!qs) return;
+    var t = testOf(n), qs = (S.editing === n ? getDraft(n) : null) || t.questions || getDraft(n); if (!qs) return;
     var R = TestGen.rng(Date.now()), byLvl = {}, list = [];
     qs.forEach(function (q) { (byLvl[q.level] = byLvl[q.level] || []).push(q); });
     Object.keys(byLvl).sort().forEach(function (l) { list = list.concat(TestGen.shuffle(byLvl[l], R)); });
@@ -250,25 +250,29 @@
     var h = '<div class="hello"><h1>الاختبار الأسبوعي</h1><p class="muted">تولّد المنصة الأسئلة من أوراد الأسبوع، فتراجعها وتستبدل ما لا يعجبك، ثم تعتمدها فتُفتح للطلاب في يومها.</p></div>';
     S.tests.forEach(function (t) {
       var d = t.def;
-      h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
+      var editing = S.editing === t.n && t.questions;
+      h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (editing ? 'تعديل' : t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
         '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى ' + dateTxt(d.close) + ' الساعة 12 منتصف الليل' : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
-      if (t.questions) {
+      if (t.questions && !editing) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
-        if (t.meta && t.meta.ts) h += '<p class="muted small">اعتُمد ' + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض).</p>';
+        if (t.meta && t.meta.ts) h += '<p class="muted small">' + (t.meta.auto ? 'اعتمدته المنصة تلقائيًّا ' : 'اعتُمد ') + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض)' + (t.meta.versions > 1 ? '، وهذا تعديله رقم ' + ar(t.meta.versions - 1) : '') + '.</p>';
         h += '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>';
-        if (!t.started) h += '<button class="btn ghost" type="button" data-act="tq-withdraw" data-n="' + t.n + '">سحب الاعتماد للتعديل</button>';
-        else h += '<p class="muted small">بدأه طلاب، فلا تُعدَّل أسئلته.</p>';
+        h += '<button class="btn wide" type="button" data-act="tq-edit" data-n="' + t.n + '">✏️ عدّل الأسئلة</button>';
+        h += '<p class="muted small">التعديل ممكن في كل وقت: من بدأ الاختبار يكمل بأسئلته ويُصحَّح بها، والأسئلة المعدّلة لمن يبدأ بعد اعتمادها.</p>';
+        if (!t.started) h += '<button class="btn ghost" type="button" data-act="tq-withdraw" data-n="' + t.n + '">سحب الاعتماد (لا يُفتح للطلاب حتى تعتمده)</button>';
         h += '</section><section class="card"><h2>الأسئلة المعتمدة</h2><ol class="tqs">' + t.questions.map(function (q, i) { return qHTML(q, i, false); }).join('') + '</ol></section>';
         return;
       }
       var dr = getDraft(t.n);
       if (!dr) { h += '<button class="btn wide" type="button" data-act="tq-gen" data-n="' + t.n + '">ولّد الأسئلة</button></section>'; return; }
       var kinds = {}; dr.forEach(function (q) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; });
+      if (editing) h += '<p class="catch-note">تعدّل الآن نسخة من الأسئلة المعتمدة، ويبقى المعتمد ظاهرًا للطلاب حتى تضغط «اعتمد التعديل».</p>';
       h += '<p class="small">مسودة في جهازك: ' + Object.keys(kinds).map(function (k) { return esc(TestGen.LABEL[k]) + ' ' + ar(kinds[k]); }).join('، ') + '.</p>' +
         '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>' +
-        '<div class="nav2"><button class="btn ghost" type="button" data-act="tq-regen" data-n="' + t.n + '">ولّد كلها من جديد</button><button class="btn" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></div></section>';
+        '<div class="nav2"><button class="btn ghost" type="button" data-act="tq-regen" data-n="' + t.n + '">ولّد كلها من جديد</button><button class="btn" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">' + (editing ? 'اعتمد التعديل' : 'اعتمد الأسئلة') + '</button></div>' +
+        (editing ? '<button class="btn ghost wide" type="button" data-act="tq-edit-cancel">إلغاء التعديل</button>' : '') + '</section>';
       h += '<section class="card"><h2>راجع الأسئلة</h2><p class="muted small">الإجابة الصحيحة معلَّمة بـ ✓. وما لا يعجبك اضغط «استبدل» فيأتيك سؤال من نوعه.</p><ol class="tqs">' + dr.map(function (q, i) { return qHTML(q, i, true); }).join('') + '</ol>' +
-        '<button class="btn wide" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></section>';
+        '<button class="btn wide" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">' + (editing ? 'اعتمد التعديل' : 'اعتمد الأسئلة') + '</button></section>';
     });
     view.innerHTML = h;
   }
@@ -315,6 +319,8 @@
         '<p class="muted small">لا يمكن سحب الرسالة بعد إرسالها.</p><div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="send" data-n="' + rr.length + '">أرسل الآن</button></div>');
     }
     else if (a === 'pv-start') startPreview(+b.dataset.n);
+    else if (a === 'tq-edit') { var en = +b.dataset.n; setDraft(en, JSON.parse(JSON.stringify(testOf(en).questions))); S.editing = en; renderTest(); window.scrollTo(0, 0); }
+    else if (a === 'tq-edit-cancel') { S.editing = null; renderTest(); window.scrollTo(0, 0); }
     else if (a === 'pv-pick') { S.pv.ans[S.pv.qs[S.pv.i].id] = +b.dataset.o; renderPreview(); }
     else if (a === 'pv-add' || a === 'pv-del' || a === 'pv-reset') {
       var pq = S.pv.qs[S.pv.i], sq = (S.pv.ans[pq.id] || []).slice();
@@ -331,7 +337,7 @@
       setDraft(tn, TestGen.generate(testOf(tn).def, items(), Date.now())); renderTest();
     }
     else if (a === 'tq-replace') {
-      var t0 = S.tests.filter(function (t) { return !t.questions && getDraft(t.n); })[0], dq = getDraft(t0.n), qi = +b.dataset.i;
+      var t0 = S.tests.filter(function (t) { return (!t.questions || S.editing === t.n) && getDraft(t.n); })[0], dq = getDraft(t0.n), qi = +b.dataset.i;
       setDraft(t0.n, TestGen.replace(t0.def, items(), dq, qi, Date.now())); renderTest();
       var li = document.querySelectorAll('.tqs .tq')[qi]; if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('flash'); }
     }
@@ -347,7 +353,7 @@
       var body = { n: n2 }; if (a === 'tq-approve') body.questions = getDraft(n2);
       Api.call('admin.' + (a === 'tq-approve' ? 'test.approve' : 'test.withdraw'), body).then(function (res) {
         if (a === 'tq-withdraw') { var was = testOf(n2).questions; if (was && !getDraft(n2)) setDraft(n2, was); }
-        S.tests = res.tests; closeSheet(); renderTest(); window.scrollTo(0, 0);
+        S.tests = res.tests; S.editing = null; closeSheet(); renderTest(); window.scrollTo(0, 0);
         toast(a === 'tq-approve' ? 'اعتُمد الاختبار' : 'سُحب الاعتماد، والأسئلة في مسودتك');
       }).catch(function (err) { b.disabled = false; toast(err.message); });
     }

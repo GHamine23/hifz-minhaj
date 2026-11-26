@@ -40,7 +40,8 @@
     all: ['الكل', 'كل المسجّلين', function () { return true; }],
     not_today: ['لم ينجز اليوم', 'عليه ورد اليوم ولم يسجّله بعد', function (st) { var w = wardToday(st); return !!w && !comp(st, w.n); }],
     laggards: ['المقصّرون', 'فاته ورد أو أكثر لم ينجزه حتى الآن', function (st) { return missedOf(st).length > 0; }],
-    distinguished: ['المتميزون', 'أنجز كل أوراده في أيامها', function (st) { var b = wardsBefore(st); return b.length > 0 && b.every(function (w) { var c = comp(st, w.n); return c && c.p === 10; }); }]
+    distinguished: ['المتميزون', 'أنجز كل أوراده في أيامها', function (st) { var b = wardsBefore(st); return b.length > 0 && b.every(function (w) { var c = comp(st, w.n); return c && c.p === 10; }); }],
+    no_test: ['لم يدخل اختبار اليوم', 'اختبار اليوم مفتوح ولم يبدأه', function (st) { var t = (A.tests || []).filter(function (x) { return x.date === st.today; })[0]; return !!t && !(st.att || {})[t.n]; }]
   };
   function recipients() {
     return A.students.filter(function (st) {

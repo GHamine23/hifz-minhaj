@@ -183,16 +183,78 @@
     }
     return h + '</li>';
   }
+  function openTxt(hhmm) { var h = +String(hhmm).split(':')[0], m = String(hhmm).split(':')[1]; return 'الساعة ' + ar((h % 12) || 12) + (m !== '00' ? ':' + m : '') + (h >= 12 ? ' مساءً' : ' صباحًا'); }
+
+  /* ---------- معاينة الاختبار كما يراه الطالب ----------
+     في جهاز المدير فقط: لا يُرسل شيء إلى الخادم، ولا تُحسب محاولة. وفي آخرها الدرجة، ثم مراجعة كل سؤال بإجابته الصحيحة. */
+  function startPreview(n) {
+    var t = testOf(n), qs = t.questions || getDraft(n); if (!qs) return;
+    var R = TestGen.rng(Date.now()), byLvl = {}, list = [];
+    qs.forEach(function (q) { (byLvl[q.level] = byLvl[q.level] || []).push(q); });
+    Object.keys(byLvl).sort().forEach(function (l) { list = list.concat(TestGen.shuffle(byLvl[l], R)); });
+    S.pv = { n: n, def: t.def, qs: list.map(function (q) { return Object.assign({}, q, { ord: q.opts ? TestGen.shuffle(q.opts.map(function (o, i) { return i; }), R) : null }); }), i: 0, ans: {}, done: false, t0: Date.now() };
+    clearInterval(S.pvT); S.pvT = setInterval(function () { var el = $('#pvClock'); if (el && S.pv && !S.pv.done) el.textContent = clock(S.pv.def.minutes * 60000 - (Date.now() - S.pv.t0)); else if (!S.pv) clearInterval(S.pvT); }, 1000);
+    renderPreview(); window.scrollTo(0, 0);
+  }
+  function clock(ms) { var x = Math.max(0, Math.ceil(ms / 1000)); return ar(String(Math.floor(x / 60)).padStart(2, '0')) + ':' + ar(String(x % 60).padStart(2, '0')); }
+  function pvRight(q, a) { return q.kind === 'order' ? !!a && a.join() === q.a.join() : a === q.a; }
+  function pvAnswered(q, a) { return q.kind === 'order' ? !!(a && a.length === q.parts.length) : a !== undefined; }
+  function renderPreview() {
+    var P = S.pv, q = P.qs[P.i], a = P.ans[q.id], done = P.done, nAns = P.qs.filter(function (x) { return pvAnswered(x, P.ans[x.id]); }).length;
+    var cls = function (x) { return q.quran ? 'qopt' + (x ? ' ' + x : '') : (x || ''); };
+    var h = '<p class="demo-flag">معاينة: لا تُحسب محاولة ولا يُرسل شيء</p>';
+    h += '<div class="test-bar"><span>' + esc(P.def.title) + '</span>' + (done ? '<span>مراجعة الإجابات</span>' : '<span class="tb-clock">⏱ <b id="pvClock" class="num">' + clock(P.def.minutes * 60000 - (Date.now() - P.t0)) + '</b></span>') + '</div>';
+    h += '<div class="row small muted"><span>السؤال ' + ar(P.i + 1) + ' من ' + ar(P.qs.length) + '، ' + esc(TestGen.LABEL[q.kind]) + '، ' + LEVEL[q.level] + '</span><span>' + (done ? (pvRight(q, a) ? '<b class="ok-t">صحيحة</b>' : '<b class="miss-t">' + (pvAnswered(q, a) ? 'خاطئة' : 'بلا إجابة') + '</b>') : 'أجبت ' + ar(nAns)) + '</span></div>';
+    h += '<section class="card item-card test-q"><p class="quiz-q">' + esc(q.q) + '</p>';
+    if (q.intro) h += '<p class="muted small">' + esc(q.intro) + '</p>';
+    if (q.show) h += q.quran ? '<p class="quran">' + TestGen.html(q.show) + '</p>' : '<div class="tx matn">' + TestGen.html(q.show) + '</div>';
+    if (q.kind === 'order') {
+      var seq = a || [];
+      h += '<p class="lbl">' + (done ? 'ترتيبك' : 'ترتيبك') + '</p><ol class="ord-ans">' + (seq.length ? seq.map(function (pi, k) {
+        return '<li><button type="button" class="' + cls(done ? (q.a[k] === pi ? 'right' : 'wrong') : '') + '" data-act="pv-del" data-k="' + k + '"' + (done ? ' disabled' : '') + '>' + TestGen.html(q.parts[pi]) + '</button></li>';
+      }).join('') : '<li class="ord-empty">المس الأجزاء أدناه بترتيبها الصحيح</li>') + '</ol>';
+      if (done) h += '<p class="lbl">الترتيب الصحيح</p><ol class="ord-ans">' + q.a.map(function (pi) { return '<li><button type="button" class="' + cls('right') + '" disabled>' + TestGen.html(q.parts[pi]) + '</button></li>'; }).join('') + '</ol>';
+      else {
+        var rest = q.parts.map(function (p, i) { return i; }).filter(function (i) { return seq.indexOf(i) < 0; });
+        if (rest.length) h += '<p class="lbl">الأجزاء الباقية</p><div class="opts ord-pool">' + rest.map(function (i) { return '<button type="button" class="' + cls('') + '" data-act="pv-add" data-p="' + i + '">' + TestGen.html(q.parts[i]) + '</button>'; }).join('') + '</div>';
+        if (seq.length) h += '<button class="link-btn" type="button" data-act="pv-reset">أعد الترتيب من البداية</button>';
+      }
+    } else {
+      h += '<div class="opts' + (q.kind === 'cloze' ? ' opts-2' : '') + '">' + q.ord.map(function (oi) {
+        var c = done ? (oi === q.a ? 'right' : oi === a ? 'wrong' : '') : (a === oi ? 'picked' : '');
+        return '<button type="button" class="' + cls(c) + '" aria-pressed="' + (a === oi) + '" data-act="pv-pick" data-o="' + oi + '"' + (done ? ' disabled' : '') + '>' + TestGen.html(q.opts[oi]) + '</button>';
+      }).join('') + '</div>';
+    }
+    h += '</section><div class="dots test-dots">' + P.qs.map(function (x, i) {
+      var st = i === P.i ? 'cur' : done ? (pvRight(x, P.ans[x.id]) ? 'pv-ok' : 'pv-no') : pvAnswered(x, P.ans[x.id]) ? 'seen' : '';
+      return '<button type="button" data-act="pv-go" data-i="' + i + '" class="' + st + '" aria-label="السؤال ' + ar(i + 1) + '"></button>';
+    }).join('') + '</div>';
+    var last = P.i === P.qs.length - 1;
+    h += '<div class="nav2"><button class="btn ghost" type="button" data-act="pv-step" data-d="-1"' + (P.i ? '' : ' disabled') + '>→ السابق</button>' +
+      (last && !done ? '<button class="btn done-btn" type="button" data-act="pv-finish">أنهِ المعاينة وصحّحها</button>' : '<button class="btn" type="button" data-act="pv-step" data-d="1"' + (last ? ' disabled' : '') + '>التالي ←</button>') + '</div>';
+    if (!done && !last) h += '<button class="link-btn" type="button" data-act="pv-finish">أنهِ المعاينة الآن وصحّحها</button>';
+    h += '<button class="btn ghost wide" type="button" data-act="pv-exit">الخروج من المعاينة</button>';
+    view.innerHTML = h;
+  }
+  function finishPreview() {
+    var P = S.pv; P.done = true; P.i = 0;
+    var right = P.qs.filter(function (q) { return pvRight(q, P.ans[q.id]); }).length, score = Math.round(right * P.def.points / P.qs.length);
+    sheet('<div class="ask win"><h2>نتيجة المعاينة</h2><p class="pts-big">' + ar(score) + ' <small>من ' + ar(P.def.points) + '</small></p><p class="muted">' + ar(right) + ' من ' + ar(P.qs.length) + ' صحيحة، في ' + clock(Date.now() - P.t0) + ' دقيقة. والآن تراجع كل سؤال بإجابته الصحيحة.</p></div><button class="btn wide" type="button" data-act="close">راجع الإجابات</button>');
+    renderPreview(); window.scrollTo(0, 0);
+  }
+
   function renderTest() {
+    if (S.pv) return renderPreview();
     if (!S.tests) { view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ التحميل…</p>'; loadTests(); return; }
     var h = '<div class="hello"><h1>الاختبار الأسبوعي</h1><p class="muted">تولّد المنصة الأسئلة من أوراد الأسبوع، فتراجعها وتستبدل ما لا يعجبك، ثم تعتمدها فتُفتح للطلاب في يومها.</p></div>';
     S.tests.forEach(function (t) {
       var d = t.def;
       h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
-        '<p class="muted small">' + dateTxt(d.date) + '، طوال اليوم بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
+        '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
       if (t.questions) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
         if (t.meta && t.meta.ts) h += '<p class="muted small">اعتُمد ' + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض).</p>';
+        h += '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>';
         if (!t.started) h += '<button class="btn ghost" type="button" data-act="tq-withdraw" data-n="' + t.n + '">سحب الاعتماد للتعديل</button>';
         else h += '<p class="muted small">بدأه طلاب، فلا تُعدَّل أسئلته.</p>';
         h += '</section><section class="card"><h2>الأسئلة المعتمدة</h2><ol class="tqs">' + t.questions.map(function (q, i) { return qHTML(q, i, false); }).join('') + '</ol></section>';
@@ -202,6 +264,7 @@
       if (!dr) { h += '<button class="btn wide" type="button" data-act="tq-gen" data-n="' + t.n + '">ولّد الأسئلة</button></section>'; return; }
       var kinds = {}; dr.forEach(function (q) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; });
       h += '<p class="small">مسودة في جهازك: ' + Object.keys(kinds).map(function (k) { return esc(TestGen.LABEL[k]) + ' ' + ar(kinds[k]); }).join('، ') + '.</p>' +
+        '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>' +
         '<div class="nav2"><button class="btn ghost" type="button" data-act="tq-regen" data-n="' + t.n + '">ولّد كلها من جديد</button><button class="btn" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></div></section>';
       h += '<section class="card"><h2>راجع الأسئلة</h2><p class="muted small">الإجابة الصحيحة معلَّمة بـ ✓. وما لا يعجبك اضغط «استبدل» فيأتيك سؤال من نوعه.</p><ol class="tqs">' + dr.map(function (q, i) { return qHTML(q, i, true); }).join('') + '</ol>' +
         '<button class="btn wide" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></section>';
@@ -250,6 +313,17 @@
         '<div class="tgmsg"><p>' + esc(S.text.trim()).replace(/\n/g, '<br>') + '</p><span class="tgbtn">افتح المنصة</span></div>' +
         '<p class="muted small">لا يمكن سحب الرسالة بعد إرسالها.</p><div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="send" data-n="' + rr.length + '">أرسل الآن</button></div>');
     }
+    else if (a === 'pv-start') startPreview(+b.dataset.n);
+    else if (a === 'pv-pick') { S.pv.ans[S.pv.qs[S.pv.i].id] = +b.dataset.o; renderPreview(); }
+    else if (a === 'pv-add' || a === 'pv-del' || a === 'pv-reset') {
+      var pq = S.pv.qs[S.pv.i], sq = (S.pv.ans[pq.id] || []).slice();
+      if (a === 'pv-add') sq.push(+b.dataset.p); else if (a === 'pv-del') sq.splice(+b.dataset.k, 1); else sq = [];
+      S.pv.ans[pq.id] = sq; renderPreview();
+    }
+    else if (a === 'pv-step') { S.pv.i = Math.max(0, Math.min(S.pv.qs.length - 1, S.pv.i + (+b.dataset.d))); renderPreview(); window.scrollTo(0, 0); }
+    else if (a === 'pv-go') { S.pv.i = +b.dataset.i; renderPreview(); window.scrollTo(0, 0); }
+    else if (a === 'pv-finish') finishPreview();
+    else if (a === 'pv-exit') { S.pv = null; clearInterval(S.pvT); renderTest(); window.scrollTo(0, 0); }
     else if (a === 'tq-gen' || a === 'tq-regen') {
       var tn = +b.dataset.n;
       if (a === 'tq-regen' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد: استبدل كل الأسئلة'; return; }

@@ -59,3 +59,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:10
 .tq-opts li{display:flex;gap:8px;align-items:baseline;border-radius:10px;padding:4px 8px;font-family:var(--font-text);font-size:1.05rem;line-height:1.8}
 .tq-opts li.right{background:var(--ok-soft);color:var(--ok);font-weight:700}
 .ordn{flex:0 0 1.4em;text-align:center;font-family:var(--font-ui);font-weight:700}
+/* معاينة الاختبار */
+.dots button.pv-ok{background:var(--ok)} .dots button.pv-no{background:var(--miss)}
+.ord-ans button.right{border-color:var(--ok);background:var(--ok-soft)} .ord-ans button.wrong{border-color:var(--miss);background:var(--miss-soft)}
+.opts button:disabled,.ord-ans button:disabled{color:var(--ink);opacity:1}

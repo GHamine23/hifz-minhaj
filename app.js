@@ -724,21 +724,26 @@
     var t = (D.tests || []).find(function (x) { return x.date === today(); });
     return t ? { def: t, st: testState(t.n) || { state: 'open' } } : null;
   }
+  function openTxt(hhmm) { var h = +String(hhmm).split(':')[0], m = String(hhmm).split(':')[1]; return 'الساعة ' + ((h % 12) || 12) + (m !== '00' ? ':' + m : '') + (h >= 12 ? ' مساءً' : ' صباحًا'); }
   function mmssLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ar(String(Math.floor(s / 60)).padStart(2, '0')) + ':' + ar(String(s % 60).padStart(2, '0')); }
   function testCard() {
     var x = testToday(); if (!x) return '';
     var d = x.def, st = x.st, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">📝</span><div><b>' + esc(d.title) + '</b><small>في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
     if (st.state === 'done') h += '<p class="tc-score"><b>' + ar(st.score) + '</b> من ' + ar(d.points) + '</p><p class="muted small center">أجبت ' + ar(st.right) + ' من ' + ar(st.total) + ' إجابة صحيحة، وأُضيفت درجتك إلى نقاطك.</p>';
-    else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(st.left - (Date.now() - (ME._at || Date.now()))) + '</b>.</p><a class="btn wide" href="#test">أكمل الاختبار</a>';
+    else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(S.test && S.test.n === d.n ? S.test.limit - S.test.used : st.left) + '</b>.</p><a class="btn wide" href="#test">أكمل الاختبار</a>';
+    else if (st.state === 'soon' && Date.now() < (ME._at || 0) + st.wait) {
+      h += '<p>يُفتح الاختبار اليوم ' + openTxt(d.open) + '، إن شاء الله.</p><ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul>';
+      clearTimeout(testCard.t); testCard.t = setTimeout(function () { if (S.tab === 'home') render(); }, Math.min(6 * 3600000, (ME._at || 0) + st.wait - Date.now() + 1000));
+    }
     else if (!st.approved) h += '<p class="muted">يُنشر الاختبار هنا اليوم بعد قليل، إن شاء الله.</p>';
-    else h += '<ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة من لحظة البدء</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
+    else h += '<ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
     return h + '</section>';
   }
   function testIntro(n) {
     var d = testDef(n);
     sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📝</span><h2>' + esc(d.title) + '</h2></div><ul class="tc-rules">' +
       '<li>' + ar(d.count) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
-      '<li>المدة ' + ar(d.minutes) + ' دقيقة تبدأ من الآن، ولا يتوقف المؤقّت إن خرجت من الصفحة.</li>' +
+      '<li>المدة ' + ar(d.minutes) + ' دقيقة.</li>' +
       '<li>محاولة واحدة فقط، ويُسلَّم الاختبار تلقائيًّا إذا انتهى الوقت.</li>' +
       '<li>تتنقل بين الأسئلة وتغيّر إجابتك متى شئت قبل التسليم.</li></ul>' +
       '<p class="muted small">اختبر نفسك بلا كتاب ولا مساعدة، فالأمانة قبل النقاط.</p>' +
@@ -760,15 +765,21 @@
       Object.keys(byLvl).sort().forEach(function (l) { qs = qs.concat(TestGen.shuffle(byLvl[l], R)); });
       qs.forEach(function (q) { if (q.opts) q.ord = TestGen.shuffle(q.opts.map(function (o, i) { return i; }), R); });
       var local = ls(testKey(n)) || {};
-      S.test = { n: n, qs: qs, i: 0, ans: Object.assign({}, res.answers || {}, local), end: Date.now() + res.left, dirty: false };
+      // الوقت المحسوب: ما بقي فيه الطالب في صفحة الاختبار فقط (قرار أمين)
+      S.test = { n: n, qs: qs, i: 0, ans: Object.assign({}, res.answers || {}, local), used: Math.max(res.used || 0, ls(testKey(n) + 'u') || 0), limit: res.limit, tick: Date.now(), saved: Date.now(), dirty: false };
       clearInterval(testTimer);
       testTimer = setInterval(testTick, 1000);
+      ME.tests = (ME.tests || []).map(function (t) { return t.n === n ? Object.assign({}, t, { state: 'running', left: res.limit - S.test.used }) : t; });
       if (S.tab === 'test') renderTest();
     }).catch(function (err) { S.testLoading = false; S.test = null; toast(err.message); location.hash = '#home'; });
   }
   function testTick() {
     var T = S.test; if (!T) return clearInterval(testTimer);
-    var left = T.end - Date.now(), el = $('#testClock');
+    var now = Date.now();
+    if (S.tab === 'test' && !document.hidden && !T.sending) { T.used += Math.min(2000, Math.max(0, now - T.tick)); ls(testKey(T.n) + 'u', T.used); }
+    T.tick = now;
+    if (now - T.saved > 60000 && S.tab === 'test' && !document.hidden) { T.dirty = true; saveTest(); }
+    var left = T.limit - T.used, el = $('#testClock');
     if (el) { el.textContent = mmssLeft(left); el.parentNode.classList.toggle('low', left < 120000); }
     if (left <= 0 && !T.sending) submitTest(true);
   }
@@ -778,14 +789,14 @@
   }
   function saveTest() {
     var T = S.test; if (!T || !T.dirty) return;
-    T.dirty = false;
-    Api.call('test.save', { n: T.n, answers: T.ans }).catch(function () { if (S.test) S.test.dirty = true; });
+    T.dirty = false; T.saved = Date.now();
+    Api.call('test.save', { n: T.n, answers: T.ans, used: Math.round(T.used) }).catch(function () { if (S.test) S.test.dirty = true; });
   }
   function answered(q, a) { return q.kind === 'order' ? !!(a && a.length === q.parts.length) : a !== undefined && a !== null; }
   function renderTest() {
     var T = S.test; if (!T) return;
     var q = T.qs[T.i], a = T.ans[q.id], d = testDef(T.n), nAns = T.qs.filter(function (x) { return answered(x, T.ans[x.id]); }).length;
-    var h = '<div class="test-bar"><span>' + esc(d.title) + '</span><span class="tb-clock">⏱ <b id="testClock" class="num">' + mmssLeft(T.end - Date.now()) + '</b></span></div>';
+    var h = '<div class="test-bar"><span>' + esc(d.title) + '</span><span class="tb-clock">⏱ <b id="testClock" class="num">' + mmssLeft(T.limit - T.used) + '</b></span></div>';
     h += '<div class="row small muted"><span>السؤال ' + ar(T.i + 1) + ' من ' + ar(T.qs.length) + '</span><span>أجبت ' + ar(nAns) + '</span></div>';
     h += '<section class="card item-card test-q"><p class="quiz-q">' + esc(q.q) + '</p>';
     if (q.intro) h += '<p class="muted small">' + esc(q.intro) + '</p>';
@@ -824,9 +835,9 @@
     T.sending = true; clearTimeout(testSaveT);
     if (auto) sheet('<div class="ask"><h2>انتهى الوقت</h2><p class="muted">نسلّم إجاباتك الآن…</p></div>');
     else { var sb = $('[data-act="t-send"]'); if (sb) { sb.disabled = true; sb.classList.add('busy'); } }
-    Api.call('test.submit', { n: T.n, answers: T.ans }).then(function (res) {
+    Api.call('test.submit', { n: T.n, answers: T.ans, used: Math.round(T.used) }).then(function (res) {
       var d = testDef(T.n), r = res.result; delete res.result;
-      ME = res; ME._at = Date.now(); wrote = true; saveBoot(); ls(testKey(T.n), null);
+      ME = res; ME._at = Date.now(); wrote = true; saveBoot(); ls(testKey(T.n), null); ls(testKey(T.n) + 'u', null);
       clearInterval(testTimer); S.test = null; document.body.classList.remove('in-test');
       sheet('<div class="ask win"><div class="fc-ring" aria-hidden="true">✓</div><h2>سلّمت الاختبار، بارك الله فيك</h2><p class="pts-big">' + ar(r.score) + ' <small>من ' + ar(d.points) + '</small></p><p class="muted">أجبت ' + ar(r.right) + ' من ' + ar(r.total) + ' إجابة صحيحة. ومجموع نقاطك الآن ' + ar(totalPoints()) + ' نقطة.</p></div>' +
         '<button class="btn wide" type="button" data-act="close">حسنًا</button>');
@@ -837,7 +848,7 @@
       else { toast(err.message); var sb2 = $('[data-act="t-send"]'); if (sb2) { sb2.disabled = false; sb2.classList.remove('busy'); } }
     });
   }
-  document.addEventListener('visibilitychange', function () { if (document.hidden && S.test) saveTest(); });
+  document.addEventListener('visibilitychange', function () { if (!S.test) return; if (document.hidden) { S.test.dirty = true; saveTest(); } else S.test.tick = Date.now(); });
 
   /* ---------- الإحصاءات ---------- */
   function renderStats() {
@@ -881,7 +892,7 @@
   }
   function route() {
     var h = (location.hash || '#home').slice(1), m = h.match(/^session-(\d+)$/);
-    if (h !== 'test' && S.test) { saveTest(); }
+    if (h !== 'test' && S.test) { S.test.dirty = true; saveTest(); }
     document.body.classList.toggle('in-test', h === 'test');
     if (h === 'test') setTab('test');
     else if (m) { if (S.w !== +m[1]) { S.w = +m[1]; S.idx = 0; S.span = 1; S.pg = 0; S.ready = false; } if (S.tab !== 'session') S.ready = false; setTab('session'); }
@@ -970,7 +981,7 @@
     else if (a === 'fc-weak') { var wk = S.fc.weak; S.fc = { list: wk.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: 'ما تعثّرت فيه', tally: [0, 0, 0], weak: [] }; render(); window.scrollTo(0, 0); }
     else if (a === 'fc-end') { S.fc = null; clearInterval(fcClock); render(); }
     else if (a === 'test-intro') testIntro(+b.dataset.n);
-    else if (a === 'test-go') { closeSheet(); S.test = null; if (location.hash === '#test') render(); else location.hash = '#test'; }
+    else if (a === 'test-go') { closeSheet(); if (location.hash === '#test') render(); else location.hash = '#test'; }
     else if (a === 't-pick') { var tq = S.test.qs[S.test.i]; setAns(tq.id, +b.dataset.o); renderTest(); }
     else if (a === 'ord-add' || a === 'ord-del' || a === 'ord-reset') {
       var oq = S.test.qs[S.test.i], seq = (S.test.ans[oq.id] || []).slice();

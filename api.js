@@ -102,7 +102,7 @@ var Api = (function () {
     return ((window.HM_DATA || {}).tests || []).map(function (t) {
       var r = mine[t.n], o = { n: t.n, date: t.date, approved: true };
       if (r && r.submitted) { o.state = 'done'; o.right = r.right; o.total = r.total; o.score = r.score; }
-      else if (r) { o.state = 'running'; o.left = Math.max(0, r.deadline - Date.now()); }
+      else if (r) { o.state = 'running'; o.left = Math.max(0, t.minutes * 60000 - (r.used || 0)); }
       else o.state = today < t.date ? 'upcoming' : today === t.date ? 'open' : 'missed';
       return o;
     });
@@ -121,10 +121,10 @@ var Api = (function () {
         r = s.tests[def.n] = { deadline: Date.now() + def.minutes * 60000, answers: {} }; store('hm.demo', s);
       }
       if (r.submitted) return { ok: true, state: 'done', right: r.right, total: r.total, score: r.score };
-      return { ok: true, state: 'running', left: Math.max(0, r.deadline - Date.now()), seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
+      return { ok: true, state: 'running', used: r.used || 0, limit: def.minutes * 60000, seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
     }
     if (!r) throw new Error('لم تبدأ هذا الاختبار.');
-    if (a === 'test.save') { if (!r.submitted) { r.answers = body.answers; store('hm.demo', s); } return { ok: true }; }
+    if (a === 'test.save') { if (!r.submitted) { r.answers = body.answers; r.used = Math.max(r.used || 0, body.used || 0); store('hm.demo', s); } return { ok: true }; }
     if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { submitted: true, right: right, total: all.length, score: Math.round(right * def.points / all.length) }); store('hm.demo', s); }
     var b = boot(s); b.result = { right: r.right, total: r.total, score: r.score }; return b;
   }

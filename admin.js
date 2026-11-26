@@ -41,7 +41,7 @@
     not_today: ['لم ينجز اليوم', 'عليه ورد اليوم ولم يسجّله بعد', function (st) { var w = wardToday(st); return !!w && !comp(st, w.n); }],
     laggards: ['المقصّرون', 'فاته ورد أو أكثر لم ينجزه حتى الآن', function (st) { return missedOf(st).length > 0; }],
     distinguished: ['المتميزون', 'أنجز كل أوراده في أيامها', function (st) { var b = wardsBefore(st); return b.length > 0 && b.every(function (w) { var c = comp(st, w.n); return c && c.p === 10; }); }],
-    no_test: ['لم يدخل اختبار اليوم', 'اختبار اليوم مفتوح ولم يبدأه', function (st) { var t = (A.tests || []).filter(function (x) { return x.date === st.today; })[0]; return !!t && !(st.att || {})[t.n]; }]
+    no_test: ['لم يدخل الاختبار', 'الاختبار مفتوح ولم يبدأه', function (st) { var t = (A.tests || []).filter(function (x) { return st.today >= x.date && st.today <= (x.close || x.date); })[0]; return !!t && !(st.att || {})[t.n]; }]
   };
   function recipients() {
     return A.students.filter(function (st) {
@@ -251,7 +251,7 @@
     S.tests.forEach(function (t) {
       var d = t.def;
       h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
-        '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
+        '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى ' + dateTxt(d.close) + ' الساعة 12 منتصف الليل' : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
       if (t.questions) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
         if (t.meta && t.meta.ts) h += '<p class="muted small">اعتُمد ' + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض).</p>';
@@ -337,7 +337,7 @@
     }
     else if (a === 'tq-approve-ask') {
       var tt = testOf(+b.dataset.n);
-      sheet('<h2>اعتماد ' + esc(tt.def.title) + '</h2><p>يُفتح للطلاب ' + dateTxt(tt.def.date) + ' طوال اليوم، ويرونه في الصفحة الرئيسية للمنصة.</p><p class="muted small">ويمكنك سحب الاعتماد وتعديل الأسئلة ما لم يبدأه أحد.</p>' +
+      sheet('<h2>اعتماد ' + esc(tt.def.title) + '</h2><p>يُفتح للطلاب ' + dateTxt(tt.def.date) + (tt.def.open ? ' ' + openTxt(tt.def.open) : '') + (tt.def.close ? '، ويُغلق ' + dateTxt(tt.def.close) + ' الساعة 12 منتصف الليل' : '') + '، ويرونه في الصفحة الرئيسية للمنصة.</p><p class="muted small">ويمكنك سحب الاعتماد وتعديل الأسئلة ما لم يبدأه أحد.</p>' +
         '<div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="tq-approve" data-n="' + tt.n + '">اعتمد</button></div>');
     }
     else if (a === 'tq-approve' || a === 'tq-withdraw') {

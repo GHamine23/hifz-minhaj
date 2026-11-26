@@ -103,7 +103,7 @@ var Api = (function () {
       var r = mine[t.n], o = { n: t.n, date: t.date, approved: true };
       if (r && r.submitted) { o.state = 'done'; o.right = r.right; o.total = r.total; o.score = r.score; }
       else if (r) { o.state = 'running'; o.left = Math.max(0, t.minutes * 60000 - (r.used || 0)); }
-      else o.state = today < t.date ? 'upcoming' : today === t.date ? 'open' : 'missed';
+      else o.state = today < t.date ? 'upcoming' : today <= (t.close || t.date) ? 'open' : 'missed';
       return o;
     });
   }
@@ -117,7 +117,7 @@ var Api = (function () {
     s.tests = s.tests || {}; var r = s.tests[def.n], all = demoQs(def.n), today = localToday();
     if (a === 'test.start') {
       if (!r) {
-        if (today !== def.date) throw new Error(today < def.date ? 'يُفتح الاختبار يوم ' + def.date + ' (أضف &today=' + def.date + ' إلى الرابط للتجربة).' : 'انتهى وقت هذا الاختبار.');
+        if (today < def.date || today > (def.close || def.date)) throw new Error(today < def.date ? 'يُفتح الاختبار يوم ' + def.date + ' (أضف &today=' + def.date + ' إلى الرابط للتجربة).' : 'انتهى وقت هذا الاختبار.');
         r = s.tests[def.n] = { deadline: Date.now() + def.minutes * 60000, answers: {} }; store('hm.demo', s);
       }
       if (r.submitted) return { ok: true, state: 'done', right: r.right, total: r.total, score: r.score };

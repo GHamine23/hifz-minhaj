@@ -481,3 +481,10 @@ body.in-test .test-sbar{bottom:0}
 .ord-pool button{font-family:var(--font-text);font-size:1.05rem}
 .ord-ans button.qopt,.ord-pool button.qopt{font-family:var(--font-quran);font-size:1.25rem}
 .test-dots{margin-top:4px}
+
+/* أيام الاستدراك */
+.catch-box{background:rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;display:grid;gap:6px}
+.catch-box .bar span{background:var(--accent)}
+.catch-list{border:1.5px solid var(--accent)}
+.catch-list h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.catch-note{background:var(--accent-soft);color:var(--accent-ink);border-radius:12px;padding:8px 12px;font-weight:700}

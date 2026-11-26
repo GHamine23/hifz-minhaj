@@ -173,8 +173,28 @@
     return { ontime: '<span class="chip ok">تم، 10 نقاط</span>', late: '<span class="chip late">متأخر، 5 نقاط</span>', missed: '<span class="chip miss">فاتك</span>', today: '<span class="chip today">اليوم</span>', upcoming: '<span class="chip">قادم</span>' }[st];
   }
   function totalPoints() { return (ME && ME.total) || 0; }
+  /* أيام الاستدراك (D.catchup): إجازة بلا ورد جديد، والفائت فيها بعشر نقاط. فرصة استثنائية تُبرز في الرئيسية */
+  function inCatch(t) { var c = D.catchup; return !!c && t >= c.from && t <= c.to; }
+  function catchState() {
+    var c = D.catchup, list = D.wards.filter(function (w) { return w.date < c.from && !w.tba; });
+    var mine = list.filter(function (w) { var d = done(w.n); return !d || String(d.date) >= c.from; });
+    return { all: mine, left: mine.filter(function (w) { return !done(w.n); }), got: mine.filter(function (w) { return done(w.n); }) };
+  }
+  function catchHero() {
+    var c = D.catchup, t = today(), cs = catchState(), daysLeft = Math.round((dObj(c.to) - dObj(t)) / 864e5);
+    var h = '<div class="hero-task"><span class="small">أيام الاستدراك: الجمعة والسبت والأحد</span>';
+    if (!cs.all.length) h += '<h2>ما فاتك شيء، ما شاء الله</h2><p>استرح في هذه الإجازة، وراجع محفوظك. ونعود للمقررات ' + dayName(c.resume) + ' ' + dateTxt(c.resume) + ' إن شاء الله.</p></div>';
+    else if (!cs.left.length) h += '<h2>أتممت استدراكك كاملًا 🎉</h2><p>استدركت ' + ar(cs.got.length) + ' ' + (cs.got.length === 1 ? 'وردًا' : cs.got.length === 2 ? 'وردين' : 'أوراد') + ' بعشر نقاط كاملة. استرح وراجع، ونعود للمقررات ' + dayName(c.resume) + ' إن شاء الله.</p></div>';
+    else {
+      h += '<h2>استدرك ما فاتك بعشر نقاط كاملة</h2><p>فرصة استثنائية: لا ورد جديد في هذه الأيام، وكل ورد فاتك تنجزه فيها يُحسب كأنك أنجزته في يومه.</p></div>';
+      h += '<div class="catch-box"><div class="row small"><span>استدركت ' + ar(cs.got.length) + ' من ' + ar(cs.all.length) + '</span><span>' + (daysLeft <= 0 ? 'اليوم آخر الأيام' : daysLeft === 1 ? 'بقي يومان' : 'بقيت ثلاثة أيام') + '</span></div>' +
+        '<div class="bar"><span style="width:' + Math.round(100 * cs.got.length / cs.all.length) + '%"></span></div>' +
+        '<p class="small">يمكنك أن تكسب ' + ar(cs.left.length * 10) + ' نقطة أخرى قبل نهاية الأحد.</p></div>';
+    }
+    return { html: h, next: cs.left[0] };
+  }
   function renderHome() {
-    var t = today(), tw = todayWard(), fri = Rules.isFriday(t);
+    var t = today(), tw = todayWard(), fri = Rules.isFriday(t), ct = inCatch(t);
     var doneN = D.wards.filter(function (w) { return done(w.n); }).length;
     var missed = D.wards.filter(function (w) { return Rules.status(w, t, done(w.n)) === 'missed'; });
     var phrase = D.phrases.length ? D.phrases[Math.floor(dObj(t).getTime() / 864e5) % D.phrases.length] : '';
@@ -184,14 +204,18 @@
     var stk = streak(), c;
     h += '<section class="card today-card hero">';
     h += '<div class="hero-top"><b>السلام عليكم، ' + esc(ME.student.name) + '</b><span>' + esc(ar(ME.student.track)) + '، ' + dayName(t) + ' ' + dateTxt(t) + '</span><button class="hero-edit" type="button" data-act="profile">✏️ تعديل بياناتي</button></div>';
-    if (fri) h += '<p class="hero-note">اليوم يوم الاستدراك: كل ورد فاتك تنجزه اليوم يُحسب بعشر نقاط.</p>';
-    h += '<div class="hero-task"><span class="small">المطلوب منك اليوم</span>';
-    if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>'; }
+    var ch = ct ? catchHero() : null;
+    if (fri && !ct) h += '<p class="hero-note">اليوم يوم الاستدراك: كل ورد فاتك تنجزه اليوم يُحسب بعشر نقاط.</p>';
+    if (ch) h += ch.html;
+    else h += '<div class="hero-task"><span class="small">المطلوب منك اليوم</span>';
+    if (ch) {}
+    else if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>'; }
     else if (fri) h += '<h2>راجع كل ما حفظت</h2><p>لا ورد جديد يوم الجمعة.</p>';
-    else { var next = D.wards.find(function (w) { return w.date > t; }); h += '<h2>' + (next ? 'راجع ما حفظت' : 'أتممت أوراد الحزمة') + '</h2><p>' + (next ? 'لا ورد جديد اليوم. الورد القادم ' + dayName(next.date) + ' ' + dateTxt(next.date) + '.' : 'راجع محفوظك استعدادًا للاختبار.') + '</p>'; }
-    h += '</div>';
+    else { var next = D.wards.find(function (w) { return w.date > t; }); h += '<h2>' + (next ? 'راجع ما حفظت' : 'أتممت أوراد الحزمة') + '</h2><p>' + (next ? (next.tba ? 'لا ورد جديد اليوم، ويُعلن جدول الأوراد القادمة قريبًا إن شاء الله.' : 'لا ورد جديد اليوم. الورد القادم ' + dayName(next.date) + ' ' + dateTxt(next.date) + '.') : 'راجع محفوظك استعدادًا للاختبار.') + '</p>'; }
+    if (!ch) h += '</div>';
     if (phrase) h += '<blockquote class="hero-quote">' + esc(phrase) + '</blockquote>';
-    if (tw && !done(tw.n)) h += '<div class="nav2"><a class="btn" href="#session">ابدأ الحفظ الآن</a><button class="btn done-btn" type="button" data-act="done" data-n="' + tw.n + '">✓ تم الإنجاز</button></div>';
+    if (ch && ch.next) h += '<div class="nav2"><a class="btn" href="#session-' + ch.next.n + '">ابدأ بالورد ' + ar(ch.next.n) + '</a><button class="btn done-btn" type="button" data-act="done" data-n="' + ch.next.n + '">✓ أنجزته</button></div>';
+    else if (tw && !done(tw.n)) h += '<div class="nav2"><a class="btn" href="#session">ابدأ الحفظ الآن</a><button class="btn done-btn" type="button" data-act="done" data-n="' + tw.n + '">✓ تم الإنجاز</button></div>';
     else if (tw) h += '<p class="done-line">✓ أنجزت ورد اليوم، ' + RATE[done(tw.n).rating] + '</p><div class="nav2"><a class="btn" href="#review">ابدأ المراجعة الآن</a><a class="btn hero-2" href="#session">افتح الورد</a></div>';
     else h += '<a class="btn wide" href="#review">ابدأ المراجعة الآن</a>';
     h += '<div class="progress"><div class="row small"><span>السير: ' + ar(doneN) + ' من ' + ar(D.wards.length) + ' وردًا</span><span>' + ar(totalPoints()) + ' نقطة</span></div><div class="bar"><span style="width:' + Math.round(100 * doneN / D.wards.length) + '%"></span></div></div>';
@@ -199,14 +223,14 @@
     h += '</section>';
     h += testCard();
     if (missed.length) {
-      h += '<section class="card"><h2>أوراد فاتتك</h2><ul class="sched">' + missed.map(function (w) {
+      h += '<section class="card' + (ct ? ' catch-list' : '') + '"><h2>' + (ct ? 'استدرك ما فاتك <span class="chip today">10 نقاط لكل ورد</span>' : 'أوراد فاتتك') + '</h2><ul class="sched">' + missed.map(function (w) {
         return '<li><span class="d">' + dayName(w.date) + '<br>' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز الورد ' + ar(w.n) + '">✓</button></span></li>';
       }).join('') + '</ul></section>';
     }
     h += renderRankCard();
     h += '<section class="card"><h2>جدول الحفظ</h2><ul class="sched">' + D.wards.map(function (w) {
       var c = chapter(w.ch), isT = w.date === t;
-      return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + dayName(w.date) + '<br>' + dateTxt(w.date) + '</span><span class="t">' +
+      return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + (w.tba ? 'يُعلن<br>قريبًا' : dayName(w.date) + '<br>' + dateTxt(w.date)) + '</span><span class="t">' +
         (opened(w) ? '<a href="#session-' + w.n + '" style="color:inherit;text-decoration:none">' : '') + 'الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (opened(w) ? '</a>' : '') +
         '<small>' + esc(c.name) + '</small></span>' + statusChip(w) + '</li>';
     }).join('') + '</ul><p class="muted small">اختبار الحزمة: ' + dayName(D.test_date) + ' ' + dateTxt(D.test_date) + '</p></section>';
@@ -454,7 +478,9 @@
   function doneSuccess(n, wasDone) {
     var d = done(n);
     if (wasDone) { closeSheet(); toast('عُدّل التقييم'); return; }
-    sheet('<div class="ask win"><div class="fc-ring" aria-hidden="true">✓</div><h2>تقبّل الله منك</h2><p class="pts-big">' + ar(d.points) + ' <small>نقاط</small></p><p class="muted">أُضيفت إلى رصيدك، ومجموعك الآن ' + ar(totalPoints()) + ' نقطة.</p></div>' +
+    var cl = '';
+    if (inCatch(today()) && ward(n).date < D.catchup.from) { var cs = catchState(); cl = cs.left.length ? '<p class="catch-note">استدراك موفّق! بقي لك ' + ar(cs.left.length) + ' ' + (cs.left.length === 1 ? 'ورد' : cs.left.length === 2 ? 'وردان' : 'أوراد') + '، بعشر نقاط لكل منها حتى نهاية الأحد.</p>' : '<p class="catch-note">🎉 أتممت استدراك كل ما فاتك، بارك الله فيك.</p>'; }
+    sheet('<div class="ask win"><div class="fc-ring" aria-hidden="true">✓</div><h2>تقبّل الله منك</h2><p class="pts-big">' + ar(d.points) + ' <small>نقاط</small></p><p class="muted">أُضيفت إلى رصيدك، ومجموعك الآن ' + ar(totalPoints()) + ' نقطة.</p>' + cl + '</div>' +
       '<div class="stack"><a class="btn wide" href="#review" data-act="close">ابدأ مراجعة اليوم</a><button class="btn ghost wide" type="button" data-act="close">حسنًا</button></div>');
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
   }

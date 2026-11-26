@@ -3,6 +3,8 @@
 var Rules = (function () {
   // استثناء الورد الأول: يُحسب ١٠ لمن أنجزه حتى نهاية الجمعة ٢٠ نوفمبر
   var GRACE = { 1: '2026-11-20' };
+  // أيام الاستدراك (قرار أمين ٢٦ نوفمبر): الفائت فيها بعشر نقاط، كيوم الجمعة. فرصة استثنائية
+  var CATCH = { '2026-11-27': 1, '2026-11-28': 1, '2026-11-29': 1 };
 
   function isFriday(iso) {
     var d = new Date(iso + 'T12:00:00Z');
@@ -15,7 +17,7 @@ var Rules = (function () {
     if (localDate < ward.date) return null;
     if (localDate === ward.date) return 10;
     if (GRACE[ward.n] && localDate <= GRACE[ward.n]) return 10;
-    if (isFriday(localDate)) return 10;   // الاستدراك يوم الجمعة
+    if (isFriday(localDate) || CATCH[localDate]) return 10;   // الاستدراك يوم الجمعة وأيام الاستدراك
     return 5;
   }
 
@@ -26,6 +28,6 @@ var Rules = (function () {
     return 'missed';
   }
 
-  return { points: points, status: status, isFriday: isFriday, GRACE: GRACE };
+  return { points: points, status: status, isFriday: isFriday, GRACE: GRACE, CATCH: CATCH };
 })();
 if (typeof module !== 'undefined') module.exports = Rules;

@@ -82,7 +82,7 @@ var Api = (function () {
     return s;
   }
   function rankOf(s, track) {
-    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0);
+    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0) + testPts(s);
     var all = FAKE.map(function (f) { return { name: f[0], track: f[1], points: f[2] }; });
     all.push({ name: s.student.name, track: s.student.track, points: total, me: true });
     if (track) all = all.filter(function (x) { return x.track === track; });
@@ -90,9 +90,47 @@ var Api = (function () {
     var pos = all.findIndex(function (x) { return x.me; });
     return { top: all.slice(0, 10), me: { pos: pos + 1, points: total, of: all.length } };
   }
+  /* الاختبار في التجربة: الأسئلة المعتمدة من صفحة الإدارة التجريبية، وإلا تُولَّد هنا */
+  function demoQs(n) {
+    var q = store('hm.demotest' + n);
+    if (!q && window.TestGen) { var D = window.HM_DATA, def = (D.tests || []).find(function (t) { return t.n === n; }); q = TestGen.generate(def, D.items, 7); }
+    return q;
+  }
+  function testPts(s) { var t = s.tests || {}; return Object.keys(t).reduce(function (a, k) { return a + (t[k].submitted ? t[k].score : 0); }, 0); }
+  function demoTests(s) {
+    var today = localToday(), mine = s.tests || {};
+    return ((window.HM_DATA || {}).tests || []).map(function (t) {
+      var r = mine[t.n], o = { n: t.n, date: t.date, approved: true };
+      if (r && r.submitted) { o.state = 'done'; o.right = r.right; o.total = r.total; o.score = r.score; }
+      else if (r) { o.state = 'running'; o.left = Math.max(0, r.deadline - Date.now()); }
+      else o.state = today < t.date ? 'upcoming' : today === t.date ? 'open' : 'missed';
+      return o;
+    });
+  }
+  function grade(qsA, ans) {
+    var right = 0;
+    qsA.forEach(function (q) { var a = ans[q.id]; if (q.kind === 'order' ? Array.isArray(a) && a.join() === q.a.join() : a === q.a) right++; });
+    return right;
+  }
+  function demoTest(s, a, body) {
+    var D = window.HM_DATA, def = (D.tests || []).find(function (t) { return t.n === body.n; }); if (!def) throw new Error('اختبار غير معروف.');
+    s.tests = s.tests || {}; var r = s.tests[def.n], all = demoQs(def.n), today = localToday();
+    if (a === 'test.start') {
+      if (!r) {
+        if (today !== def.date) throw new Error(today < def.date ? 'يُفتح الاختبار يوم ' + def.date + ' (أضف &today=' + def.date + ' إلى الرابط للتجربة).' : 'انتهى وقت هذا الاختبار.');
+        r = s.tests[def.n] = { deadline: Date.now() + def.minutes * 60000, answers: {} }; store('hm.demo', s);
+      }
+      if (r.submitted) return { ok: true, state: 'done', right: r.right, total: r.total, score: r.score };
+      return { ok: true, state: 'running', left: Math.max(0, r.deadline - Date.now()), seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
+    }
+    if (!r) throw new Error('لم تبدأ هذا الاختبار.');
+    if (a === 'test.save') { if (!r.submitted) { r.answers = body.answers; store('hm.demo', s); } return { ok: true }; }
+    if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { submitted: true, right: right, total: all.length, score: Math.round(right * def.points / all.length) }); store('hm.demo', s); }
+    var b = boot(s); b.result = { right: r.right, total: r.total, score: r.score }; return b;
+  }
   function boot(s) {
-    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0);
-    return { ok: true, demo: true, student: s.student, today: localToday(), completions: s.completions, total: total, rank: rankOf(s), srs: s.srs, admin: qs.has('admin') };
+    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0) + testPts(s);
+    return { ok: true, demo: true, student: s.student, today: localToday(), completions: s.completions, total: total, rank: rankOf(s), srs: s.srs, admin: qs.has('admin'), tests: demoTests(s) };
   }
   function mock(a, body) {
     var s = demoState();
@@ -119,6 +157,15 @@ var Api = (function () {
           return res(boot(s));
         }
         if (a === 'rank') return res({ ok: true, rank: rankOf(s, body.track) });
+        if (a.indexOf('test.') === 0) { try { return res(demoTest(s, a, body)); } catch (e) { return rej(e); } }
+        if (a === 'admin.test' || a === 'admin.test.approve' || a === 'admin.test.withdraw') {
+          if (a === 'admin.test.approve') store('hm.demotest' + body.n, body.questions);
+          if (a === 'admin.test.withdraw') { try { localStorage.removeItem('hm.demotest' + body.n); } catch (e) {} }
+          return res({ ok: true, tests: (window.HM_DATA.tests || []).map(function (t) {
+            var q = store('hm.demotest' + t.n);
+            return { n: t.n, def: t, questions: q, meta: q ? { by: 'تجربة', ts: '' } : null, started: 0, submitted: 0, avg: 0 };
+          }) });
+        }
         if (a === 'admin') return res(demoAdmin());
         if (a === 'admin.send') {
           var log = store('hm.demolog') || [];

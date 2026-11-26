@@ -108,6 +108,8 @@
     var rows = A.wards.filter(function (w) { return w.date <= st.today; }).map(function (w) {
       var c = comp(st, w.n), stt = c ? (c.p === 10 ? '<span class="chip ok">تم، 10</span>' : '<span class="chip late">متأخر ' + ar(c.p) + '</span>') : (w.date === st.today ? '<span class="chip today">اليوم</span>' : '<span class="chip miss">فاته</span>');
       return '<li><span class="d">' + shortDate(w.date) + '</span><span class="t">الورد ' + ar(w.n) + (c ? '<small>' + (RATE[c.r] || '') + '، سجّله ' + shortDate(String(c.d).slice(0, 10)) + '</small>' : '') + '</span>' + stt + '</li>';
+    }).join('') + Object.keys(st.tests || {}).map(function (n) {
+      return '<li><span class="d">اختبار</span><span class="t">الاختبار ' + ar(n) + '</span><span class="chip ok">' + ar(st.tests[n]) + ' نقطة</span></li>';
     }).join('');
     sheet('<h2>' + esc(st.name) + '</h2><p class="muted">' + esc(ar(st.track)) + '، ' + (st.gender === 'أنثى' ? 'طالبة' : 'طالب') + '، ' + ar(st.points) + ' نقطة' + (st.seen ? '، آخر دخول ' + shortDate(String(st.seen).slice(0, 10)) : '') + '</p><ul class="sched">' + rows + '</ul><button class="btn ghost" type="button" data-act="close">إغلاق</button>');
   }
@@ -158,12 +160,68 @@
   }
   function fmtTs(ts) { var d = new Date(ts); if (isNaN(d)) return String(ts || ''); return ar(d.getDate()) + ' ' + MONTHS[d.getMonth()] + '، ' + ar(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')); }
 
+  /* ---------- الاختبار: توليد الأسئلة ومراجعتها واعتمادها ----------
+     المسودة في جهاز المدير حتى يعتمدها، فتُحفظ في الخادم بإجاباتها، وتُفتح للطلاب في يوم الاختبار. */
+  var LEVEL = { 1: 'سهل', 2: 'متوسط', 3: 'صعب' };
+  function draftKey(n) { return 'hm.draft' + n; }
+  function getDraft(n) { try { return JSON.parse(localStorage.getItem(draftKey(n)) || 'null'); } catch (e) { return null; } }
+  function setDraft(n, q) { try { if (q) localStorage.setItem(draftKey(n), JSON.stringify(q)); else localStorage.removeItem(draftKey(n)); } catch (e) {} }
+  function items() { return (window.HM_DATA && window.HM_DATA.items) || []; }
+  function qHTML(q, i, editable) {
+    var h = '<li class="tq"><div class="tq-top"><b class="num">' + ar(i + 1) + '</b><span class="chip">' + esc(TestGen.LABEL[q.kind]) + '</span><span class="chip lv' + q.level + '">' + LEVEL[q.level] + '</span><span class="muted small">الورد ' + ar(q.ward) + '</span>' +
+      (editable ? '<button type="button" class="link-btn" data-act="tq-replace" data-i="' + i + '">↻ استبدل</button>' : '') + '</div>';
+    h += '<p class="tq-q">' + esc(q.q) + (q.intro ? ' <span class="muted small">(' + esc(q.intro) + ')</span>' : '') + '</p>';
+    if (q.show) h += '<div class="tq-show' + (q.quran ? ' quran' : '') + '">' + TestGen.html(q.show) + '</div>';
+    if (q.kind === 'order') {
+      h += '<p class="muted small">الأجزاء كما تظهر للطالب، والرقم ترتيبها الصحيح:</p><ol class="tq-opts">' + q.parts.map(function (p, k) {
+        return '<li><span class="ordn">' + ar(q.a.indexOf(k) + 1) + '</span><span class="' + (q.quran ? 'quran' : '') + '">' + TestGen.html(p) + '</span></li>';
+      }).join('') + '</ol>';
+    } else {
+      h += '<ol class="tq-opts">' + q.opts.map(function (o, k) {
+        return '<li class="' + (k === q.a ? 'right' : '') + '"><span class="ordn">' + (k === q.a ? '✓' : '') + '</span><span class="' + (q.quran ? 'quran' : '') + '">' + TestGen.html(o) + '</span></li>';
+      }).join('') + '</ol>';
+    }
+    return h + '</li>';
+  }
+  function renderTest() {
+    if (!S.tests) { view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ التحميل…</p>'; loadTests(); return; }
+    var h = '<div class="hello"><h1>الاختبار الأسبوعي</h1><p class="muted">تولّد المنصة الأسئلة من أوراد الأسبوع، فتراجعها وتستبدل ما لا يعجبك، ثم تعتمدها فتُفتح للطلاب في يومها.</p></div>';
+    S.tests.forEach(function (t) {
+      var d = t.def;
+      h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
+        '<p class="muted small">' + dateTxt(d.date) + '، طوال اليوم بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
+      if (t.questions) {
+        h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
+        if (t.meta && t.meta.ts) h += '<p class="muted small">اعتُمد ' + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض).</p>';
+        if (!t.started) h += '<button class="btn ghost" type="button" data-act="tq-withdraw" data-n="' + t.n + '">سحب الاعتماد للتعديل</button>';
+        else h += '<p class="muted small">بدأه طلاب، فلا تُعدَّل أسئلته.</p>';
+        h += '</section><section class="card"><h2>الأسئلة المعتمدة</h2><ol class="tqs">' + t.questions.map(function (q, i) { return qHTML(q, i, false); }).join('') + '</ol></section>';
+        return;
+      }
+      var dr = getDraft(t.n);
+      if (!dr) { h += '<button class="btn wide" type="button" data-act="tq-gen" data-n="' + t.n + '">ولّد الأسئلة</button></section>'; return; }
+      var kinds = {}; dr.forEach(function (q) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; });
+      h += '<p class="small">مسودة في جهازك: ' + Object.keys(kinds).map(function (k) { return esc(TestGen.LABEL[k]) + ' ' + ar(kinds[k]); }).join('، ') + '.</p>' +
+        '<div class="nav2"><button class="btn ghost" type="button" data-act="tq-regen" data-n="' + t.n + '">ولّد كلها من جديد</button><button class="btn" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></div></section>';
+      h += '<section class="card"><h2>راجع الأسئلة</h2><p class="muted small">الإجابة الصحيحة معلَّمة بـ ✓. وما لا يعجبك اضغط «استبدل» فيأتيك سؤال من نوعه.</p><ol class="tqs">' + dr.map(function (q, i) { return qHTML(q, i, true); }).join('') + '</ol>' +
+        '<button class="btn wide" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">اعتمد الأسئلة</button></section>';
+    });
+    view.innerHTML = h;
+  }
+  function loadTests() {
+    var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; });
+    return pre.then(function () { return Api.call('admin.test'); }).then(function (res) { S.tests = res.tests; if (S.tab === 'test') renderTest(); })
+      .catch(function (err) { toast(err.message || 'تعذّر التحميل'); });
+  }
+  function testOf(n) { return S.tests.filter(function (t) { return t.n === n; })[0]; }
+
   /* ---------- التوجيه والأحداث ---------- */
   function render() {
     document.querySelectorAll('#atabs button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === S.tab)); });
     if (S.tab === 'today') renderToday();
     else if (S.tab === 'students') renderStudents();
     else if (S.tab === 'rates') renderRates();
+    else if (S.tab === 'test') renderTest();
     else renderMsg();
   }
   document.addEventListener('input', function (e) {
@@ -192,6 +250,32 @@
         '<div class="tgmsg"><p>' + esc(S.text.trim()).replace(/\n/g, '<br>') + '</p><span class="tgbtn">افتح المنصة</span></div>' +
         '<p class="muted small">لا يمكن سحب الرسالة بعد إرسالها.</p><div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="send" data-n="' + rr.length + '">أرسل الآن</button></div>');
     }
+    else if (a === 'tq-gen' || a === 'tq-regen') {
+      var tn = +b.dataset.n;
+      if (a === 'tq-regen' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد: استبدل كل الأسئلة'; return; }
+      setDraft(tn, TestGen.generate(testOf(tn).def, items(), Date.now())); renderTest();
+    }
+    else if (a === 'tq-replace') {
+      var t0 = S.tests.filter(function (t) { return !t.questions && getDraft(t.n); })[0], dq = getDraft(t0.n), qi = +b.dataset.i;
+      setDraft(t0.n, TestGen.replace(t0.def, items(), dq, qi, Date.now())); renderTest();
+      var li = document.querySelectorAll('.tqs .tq')[qi]; if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('flash'); }
+    }
+    else if (a === 'tq-approve-ask') {
+      var tt = testOf(+b.dataset.n);
+      sheet('<h2>اعتماد ' + esc(tt.def.title) + '</h2><p>يُفتح للطلاب ' + dateTxt(tt.def.date) + ' طوال اليوم، ويرونه في الصفحة الرئيسية للمنصة.</p><p class="muted small">ويمكنك سحب الاعتماد وتعديل الأسئلة ما لم يبدأه أحد.</p>' +
+        '<div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="tq-approve" data-n="' + tt.n + '">اعتمد</button></div>');
+    }
+    else if (a === 'tq-approve' || a === 'tq-withdraw') {
+      var n2 = +b.dataset.n;
+      if (a === 'tq-withdraw' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد: اسحب الاعتماد'; return; }
+      b.disabled = true;
+      var body = { n: n2 }; if (a === 'tq-approve') body.questions = getDraft(n2);
+      Api.call('admin.' + (a === 'tq-approve' ? 'test.approve' : 'test.withdraw'), body).then(function (res) {
+        if (a === 'tq-withdraw') { var was = testOf(n2).questions; if (was && !getDraft(n2)) setDraft(n2, was); }
+        S.tests = res.tests; closeSheet(); renderTest(); window.scrollTo(0, 0);
+        toast(a === 'tq-approve' ? 'اعتُمد الاختبار' : 'سُحب الاعتماد، والأسئلة في مسودتك');
+      }).catch(function (err) { b.disabled = false; toast(err.message); });
+    }
     else if (a === 'send') {
       b.disabled = true; b.textContent = 'جارٍ الإرسال…';
       Api.call('admin.send', { segment: S.seg, track: S.mtrack, gender: S.mgender, text: S.text.trim(), expect: +b.dataset.n }).then(function (res) {
@@ -204,7 +288,7 @@
   function gate(msg) { view.innerHTML = '<div class="gate"><h1>لوحة الإدارة</h1><p>' + msg + '</p></div>'; }
   function load(quiet) {
     if (!quiet) view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ التحميل…</p>';
-    var pre = Api.demo && !window.HM_DATA ? fetch('content.json').then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; }) : Promise.resolve();
+    var pre = !window.HM_DATA ? fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; }) : Promise.resolve();
     return pre.then(function () { return Api.call('admin'); }).then(function (res) { A = res; $('#atabs').hidden = false; render(); })
       .catch(function (err) { gate(esc(err && err.code === 'auth' ? err.message : 'تعذّر التحميل. تحقق من اتصالك ثم أعد فتح الصفحة.')); });
   }

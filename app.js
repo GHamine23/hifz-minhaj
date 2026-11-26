@@ -197,6 +197,7 @@
     h += '<div class="progress"><div class="row small"><span>السير: ' + ar(doneN) + ' من ' + ar(D.wards.length) + ' وردًا</span><span>' + ar(totalPoints()) + ' نقطة</span></div><div class="bar"><span style="width:' + Math.round(100 * doneN / D.wards.length) + '%"></span></div></div>';
     if (stk > 1) h += '<span class="streak-chip">🔥 ' + ar(stk) + ' ' + daysWord(stk) + ' متتالية في الحفظ والمراجعة</span>';
     h += '</section>';
+    h += testCard();
     if (missed.length) {
       h += '<section class="card"><h2>أوراد فاتتك</h2><ul class="sched">' + missed.map(function (w) {
         return '<li><span class="d">' + dayName(w.date) + '<br>' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز الورد ' + ar(w.n) + '">✓</button></span></li>';
@@ -714,6 +715,130 @@
     if (!ok) srsGrade(S.quiz.cur.it.id, false);     // الخطأ يعيد العنصر إلى المراجعة غدًا
   }
 
+  /* ---------- الاختبار الأسبوعي ----------
+     الأسئلة من الخادم بلا إجابات، والتصحيح هناك. الإجابات تُحفظ في الجهاز فورًا، وفي الخادم كل قليل،
+     ويُسلَّم الاختبار تلقائيًّا إذا انتهى وقته. */
+  function testDef(n) { return (D.tests || []).find(function (t) { return t.n === n; }); }
+  function testState(n) { return ((ME && ME.tests) || []).find(function (t) { return t.n === n; }); }
+  function testToday() {
+    var t = (D.tests || []).find(function (x) { return x.date === today(); });
+    return t ? { def: t, st: testState(t.n) || { state: 'open' } } : null;
+  }
+  function mmssLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ar(String(Math.floor(s / 60)).padStart(2, '0')) + ':' + ar(String(s % 60).padStart(2, '0')); }
+  function testCard() {
+    var x = testToday(); if (!x) return '';
+    var d = x.def, st = x.st, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">📝</span><div><b>' + esc(d.title) + '</b><small>في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
+    if (st.state === 'done') h += '<p class="tc-score"><b>' + ar(st.score) + '</b> من ' + ar(d.points) + '</p><p class="muted small center">أجبت ' + ar(st.right) + ' من ' + ar(st.total) + ' إجابة صحيحة، وأُضيفت درجتك إلى نقاطك.</p>';
+    else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(st.left - (Date.now() - (ME._at || Date.now()))) + '</b>.</p><a class="btn wide" href="#test">أكمل الاختبار</a>';
+    else if (!st.approved) h += '<p class="muted">يُنشر الاختبار هنا اليوم بعد قليل، إن شاء الله.</p>';
+    else h += '<ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة من لحظة البدء</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
+    return h + '</section>';
+  }
+  function testIntro(n) {
+    var d = testDef(n);
+    sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📝</span><h2>' + esc(d.title) + '</h2></div><ul class="tc-rules">' +
+      '<li>' + ar(d.count) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
+      '<li>المدة ' + ar(d.minutes) + ' دقيقة تبدأ من الآن، ولا يتوقف المؤقّت إن خرجت من الصفحة.</li>' +
+      '<li>محاولة واحدة فقط، ويُسلَّم الاختبار تلقائيًّا إذا انتهى الوقت.</li>' +
+      '<li>تتنقل بين الأسئلة وتغيّر إجابتك متى شئت قبل التسليم.</li></ul>' +
+      '<p class="muted small">اختبر نفسك بلا كتاب ولا مساعدة، فالأمانة قبل النقاط.</p>' +
+      '<div class="stack"><button class="btn wide" type="button" data-act="test-go" data-n="' + n + '">ابدأ الآن</button><button class="btn ghost wide" type="button" data-act="close">ليس الآن</button></div>');
+  }
+  var testTimer, testSaveT;
+  function testKey(n) { return 'test' + n + '.' + who(); }
+  function loadTest(n) {
+    view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ فتح الاختبار…</p>';
+    if (S.testLoading) return;
+    S.testLoading = true;
+    return Api.call('test.start', { n: n }).then(function (res) {
+      S.testLoading = false;
+      if (res.state === 'done') { ME.tests = (ME.tests || []).map(function (t) { return t.n === n ? Object.assign({}, t, { state: 'done', score: res.score, right: res.right, total: res.total }) : t; }); S.test = null; location.hash = '#home'; return; }
+      // ترتيب الأسئلة: داخل كل درجة صعوبة بترتيب خاص بالطالب، وكذلك الخيارات
+      var R = TestGen.rng(res.seed * 31 + n), byLvl = {};
+      res.questions.forEach(function (q) { (byLvl[q.level] = byLvl[q.level] || []).push(q); });
+      var qs = [];
+      Object.keys(byLvl).sort().forEach(function (l) { qs = qs.concat(TestGen.shuffle(byLvl[l], R)); });
+      qs.forEach(function (q) { if (q.opts) q.ord = TestGen.shuffle(q.opts.map(function (o, i) { return i; }), R); });
+      var local = ls(testKey(n)) || {};
+      S.test = { n: n, qs: qs, i: 0, ans: Object.assign({}, res.answers || {}, local), end: Date.now() + res.left, dirty: false };
+      clearInterval(testTimer);
+      testTimer = setInterval(testTick, 1000);
+      if (S.tab === 'test') renderTest();
+    }).catch(function (err) { S.testLoading = false; S.test = null; toast(err.message); location.hash = '#home'; });
+  }
+  function testTick() {
+    var T = S.test; if (!T) return clearInterval(testTimer);
+    var left = T.end - Date.now(), el = $('#testClock');
+    if (el) { el.textContent = mmssLeft(left); el.parentNode.classList.toggle('low', left < 120000); }
+    if (left <= 0 && !T.sending) submitTest(true);
+  }
+  function setAns(id, v) {
+    var T = S.test; T.ans[id] = v; ls(testKey(T.n), T.ans); T.dirty = true;
+    clearTimeout(testSaveT); testSaveT = setTimeout(saveTest, 8000);
+  }
+  function saveTest() {
+    var T = S.test; if (!T || !T.dirty) return;
+    T.dirty = false;
+    Api.call('test.save', { n: T.n, answers: T.ans }).catch(function () { if (S.test) S.test.dirty = true; });
+  }
+  function answered(q, a) { return q.kind === 'order' ? !!(a && a.length === q.parts.length) : a !== undefined && a !== null; }
+  function renderTest() {
+    var T = S.test; if (!T) return;
+    var q = T.qs[T.i], a = T.ans[q.id], d = testDef(T.n), nAns = T.qs.filter(function (x) { return answered(x, T.ans[x.id]); }).length;
+    var h = '<div class="test-bar"><span>' + esc(d.title) + '</span><span class="tb-clock">⏱ <b id="testClock" class="num">' + mmssLeft(T.end - Date.now()) + '</b></span></div>';
+    h += '<div class="row small muted"><span>السؤال ' + ar(T.i + 1) + ' من ' + ar(T.qs.length) + '</span><span>أجبت ' + ar(nAns) + '</span></div>';
+    h += '<section class="card item-card test-q"><p class="quiz-q">' + esc(q.q) + '</p>';
+    if (q.intro) h += '<p class="muted small">' + esc(q.intro) + '</p>';
+    var showHTML = q.show ? fmt(q.show, 'full').replace('\u2063', '<span class="blank" aria-label="كلمة ناقصة"></span>') : '';
+    if (showHTML) h += q.quran ? '<p class="quran">' + showHTML + '</p>' : '<div class="tx matn">' + showHTML + '</div>';
+    if (q.kind === 'order') {
+      var seq = a || [];
+      h += '<p class="lbl">ترتيبك</p><ol class="ord-ans">' + (seq.length ? seq.map(function (pi, k) {
+        return '<li><button type="button" class="' + (q.quran ? 'qopt' : '') + '" data-act="ord-del" data-k="' + k + '" aria-label="أزل هذا الجزء">' + fmt(q.parts[pi], 'full') + '</button></li>';
+      }).join('') : '<li class="ord-empty">المس الأجزاء أدناه بترتيبها الصحيح</li>') + '</ol>';
+      var rest = q.parts.map(function (p, i) { return i; }).filter(function (i) { return seq.indexOf(i) < 0; });
+      if (rest.length) h += '<p class="lbl">الأجزاء الباقية</p><div class="opts ord-pool">' + rest.map(function (i) { return '<button type="button" class="' + (q.quran ? 'qopt' : '') + '" data-act="ord-add" data-p="' + i + '">' + fmt(q.parts[i], 'full') + '</button>'; }).join('') + '</div>';
+      if (seq.length) h += '<button class="link-btn" type="button" data-act="ord-reset">أعد الترتيب من البداية</button>';
+    } else {
+      h += '<div class="opts' + (q.kind === 'cloze' ? ' opts-2' : '') + '">' + q.ord.map(function (oi) {
+        return '<button type="button" class="' + (q.quran ? 'qopt' : '') + (a === oi ? ' picked' : '') + '" aria-pressed="' + (a === oi) + '" data-act="t-pick" data-o="' + oi + '">' + fmt(q.opts[oi], 'full') + '</button>';
+      }).join('') + '</div>';
+    }
+    h += '</section>';
+    h += '<div class="dots test-dots" aria-label="الأسئلة">' + T.qs.map(function (x, i) {
+      return '<button type="button" data-act="t-go" data-i="' + i + '" class="' + (i === T.i ? 'cur' : answered(x, T.ans[x.id]) ? 'seen' : '') + '" aria-label="السؤال ' + ar(i + 1) + '"></button>';
+    }).join('') + '</div>';
+    var last = T.i === T.qs.length - 1;
+    h += '<div class="sbar test-sbar"><div class="nav2"><button class="btn ghost" type="button" data-act="t-step" data-d="-1"' + (T.i ? '' : ' disabled') + '>→ السابق</button>' +
+      (last ? '<button class="btn done-btn" type="button" data-act="t-submit">سلّم الاختبار</button>' : '<button class="btn" type="button" data-act="t-step" data-d="1">التالي ←</button>') + '</div>' +
+      (last ? '' : '<button class="link-btn" type="button" data-act="t-submit">سلّم الاختبار الآن</button>') + '</div>';
+    view.innerHTML = h;
+  }
+  function submitAsk() {
+    var T = S.test, left = T.qs.filter(function (x) { return !answered(x, T.ans[x.id]); }).length;
+    sheet('<div class="ask"><h2>تسليم الاختبار</h2><p>' + (left ? 'بقي ' + (left === 1 ? 'سؤال واحد' : left === 2 ? 'سؤالان' : '<b>' + ar(left) + '</b> ' + (left <= 10 ? 'أسئلة' : 'سؤالًا')) + ' بلا إجابة.' : 'أجبت عن الأسئلة كلها.') + '</p><p class="muted">بعد التسليم لا يمكن تعديل إجاباتك.</p></div>' +
+      '<div class="stack"><button class="btn done-btn wide" type="button" data-act="t-send">سلّم الآن</button><button class="btn ghost wide" type="button" data-act="close">ارجع إلى الأسئلة</button></div>');
+  }
+  function submitTest(auto) {
+    var T = S.test; if (!T || T.sending) return;
+    T.sending = true; clearTimeout(testSaveT);
+    if (auto) sheet('<div class="ask"><h2>انتهى الوقت</h2><p class="muted">نسلّم إجاباتك الآن…</p></div>');
+    else { var sb = $('[data-act="t-send"]'); if (sb) { sb.disabled = true; sb.classList.add('busy'); } }
+    Api.call('test.submit', { n: T.n, answers: T.ans }).then(function (res) {
+      var d = testDef(T.n), r = res.result; delete res.result;
+      ME = res; ME._at = Date.now(); wrote = true; saveBoot(); ls(testKey(T.n), null);
+      clearInterval(testTimer); S.test = null; document.body.classList.remove('in-test');
+      sheet('<div class="ask win"><div class="fc-ring" aria-hidden="true">✓</div><h2>سلّمت الاختبار، بارك الله فيك</h2><p class="pts-big">' + ar(r.score) + ' <small>من ' + ar(d.points) + '</small></p><p class="muted">أجبت ' + ar(r.right) + ' من ' + ar(r.total) + ' إجابة صحيحة. ومجموع نقاطك الآن ' + ar(totalPoints()) + ' نقطة.</p></div>' +
+        '<button class="btn wide" type="button" data-act="close">حسنًا</button>');
+      location.hash = '#home';
+    }).catch(function (err) {
+      T.sending = false;
+      if (auto) { closeSheet(); toast('تعذّر التسليم، تحقق من اتصالك. سنعيد المحاولة.'); setTimeout(function () { if (S.test) submitTest(true); }, 5000); }
+      else { toast(err.message); var sb2 = $('[data-act="t-send"]'); if (sb2) { sb2.disabled = false; sb2.classList.remove('busy'); } }
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden && S.test) saveTest(); });
+
   /* ---------- الإحصاءات ---------- */
   function renderStats() {
     var comps = D.wards.map(function (w) { return done(w.n); }).filter(Boolean);
@@ -732,6 +857,11 @@
       var d = done(w.n);
       return '<li><span class="d">' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (d ? '<small>تقييمك: ' + RATE[d.rating] + '</small>' : '') + '</span>' + statusChip(w) + '</li>';
     }).join('') + '</ul><p class="muted small">النقاط: الورد في يومه 10، والمتأخر 5، والاختبار الأسبوعي حتى 50.</p></section>';
+    var tdone = ((ME && ME.tests) || []).filter(function (t) { return t.state === 'done'; });
+    if (tdone.length) h += '<section class="card"><h2>الاختبارات</h2><ul class="sched">' + tdone.map(function (t) {
+      var d = testDef(t.n) || { title: 'الاختبار ' + ar(t.n), points: 50, date: '' };
+      return '<li><span class="d">' + (d.date ? dateTxt(d.date) : '') + '</span><span class="t">' + esc(d.title) + '<small>' + ar(t.right) + ' من ' + ar(t.total) + ' صوابًا</small></span><span class="chip ok">' + ar(t.score) + ' من ' + ar(d.points) + '</span></li>';
+    }).join('') + '</ul></section>';
     h += renderRankCard();
     view.innerHTML = h;
   }
@@ -746,11 +876,15 @@
     if (S.tab === 'home') renderHome();
     else if (S.tab === 'session') renderSession();
     else if (S.tab === 'review') renderReview();
+    else if (S.tab === 'test') { if (S.test) renderTest(); else { var tt = testToday(); if (tt) loadTest(tt.def.n); else location.hash = '#home'; } }
     else renderStats();
   }
   function route() {
     var h = (location.hash || '#home').slice(1), m = h.match(/^session-(\d+)$/);
-    if (m) { if (S.w !== +m[1]) { S.w = +m[1]; S.idx = 0; S.span = 1; S.pg = 0; S.ready = false; } if (S.tab !== 'session') S.ready = false; setTab('session'); }
+    if (h !== 'test' && S.test) { saveTest(); }
+    document.body.classList.toggle('in-test', h === 'test');
+    if (h === 'test') setTab('test');
+    else if (m) { if (S.w !== +m[1]) { S.w = +m[1]; S.idx = 0; S.span = 1; S.pg = 0; S.ready = false; } if (S.tab !== 'session') S.ready = false; setTab('session'); }
     else if (['home', 'session', 'review', 'stats'].indexOf(h) >= 0) { if (h === 'session' && S.tab !== 'session') { S.w = null; S.idx = 0; S.span = 1; S.pg = 0; S.ready = false; } setTab(h); }
     else setTab('home');
     if (S.tab !== 'session' && S.focus) stopFocus();
@@ -835,6 +969,18 @@
     else if (a === 'fc-grade') gradeAndNext(+b.dataset.g);
     else if (a === 'fc-weak') { var wk = S.fc.weak; S.fc = { list: wk.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: 'ما تعثّرت فيه', tally: [0, 0, 0], weak: [] }; render(); window.scrollTo(0, 0); }
     else if (a === 'fc-end') { S.fc = null; clearInterval(fcClock); render(); }
+    else if (a === 'test-intro') testIntro(+b.dataset.n);
+    else if (a === 'test-go') { closeSheet(); S.test = null; if (location.hash === '#test') render(); else location.hash = '#test'; }
+    else if (a === 't-pick') { var tq = S.test.qs[S.test.i]; setAns(tq.id, +b.dataset.o); renderTest(); }
+    else if (a === 'ord-add' || a === 'ord-del' || a === 'ord-reset') {
+      var oq = S.test.qs[S.test.i], seq = (S.test.ans[oq.id] || []).slice();
+      if (a === 'ord-add') seq.push(+b.dataset.p); else if (a === 'ord-del') seq.splice(+b.dataset.k, 1); else seq = [];
+      setAns(oq.id, seq); renderTest();
+    }
+    else if (a === 't-step') { S.test.i = Math.max(0, Math.min(S.test.qs.length - 1, S.test.i + (+b.dataset.d))); renderTest(); window.scrollTo(0, 0); }
+    else if (a === 't-go') { S.test.i = +b.dataset.i; renderTest(); window.scrollTo(0, 0); }
+    else if (a === 't-submit') submitAsk();
+    else if (a === 't-send') submitTest(false);
     else if (a === 'quiz-start') { S.quiz = { n: 0, right: 0, cur: makeQuestion() }; render(); }
     else if (a === 'pick') { var Q = S.quiz.cur; Q.picked = +b.dataset.i; Q.answered = true; quizResult(Q.opts[Q.picked] === Q.right); render(); }
     else if (a === 'quiz-show') { S.quiz.cur.answered = true; render(); }
@@ -946,10 +1092,10 @@
     var pb = Api.demo ? pc.then(function () { return Api.call('boot'); }) : Api.call('boot');   // المحتوى والبيانات معًا لا واحدًا بعد واحد
     Promise.all([pc, pb]).then(function (res) {
       D = res[0]; ls('content', D);
-      if (!wrote) { ME = res[1]; saveBoot(); }
+      if (!wrote) { ME = res[1]; ME._at = Date.now(); saveBoot(); }
       if (ME.srs && !Object.keys(srs).length) { srs = ME.srs; ls('srs', srs); }
       if (!quick) route();
-      else if (S.tab === 'home' || S.tab === 'stats' || (S.tab === 'session' && !S.ready)) render();
+      else if (S.tab === 'home' || S.tab === 'stats' || (S.tab === 'session' && !S.ready) || (S.tab === 'test' && !S.test)) render();
     }).catch(function (err) {
       if (err && err.code === 'auth') { ls('boot', null); gate(esc(err.message || 'افتح المنصة من البوت.')); }
       else if (!quick) gate('تعذّر التحميل. تحقق من اتصالك ثم أعد فتح الصفحة.');

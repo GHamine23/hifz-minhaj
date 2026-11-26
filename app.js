@@ -754,21 +754,21 @@
   function mmssLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ar(String(Math.floor(s / 60)).padStart(2, '0')) + ':' + ar(String(s % 60).padStart(2, '0')); }
   function testCard() {
     var x = testToday(); if (!x) return '';
-    var d = x.def, st = x.st, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">📝</span><div><b>' + esc(d.title) + '</b><small>في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
+    var d = x.def, st = x.st, cnt = st.count || d.count, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">📝</span><div><b>' + esc(d.title) + '</b><small>في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
     if (st.state === 'done') h += '<p class="tc-score"><b>' + ar(st.score) + '</b> من ' + ar(d.points) + '</p><p class="muted small center">أجبت ' + ar(st.right) + ' من ' + ar(st.total) + ' إجابة صحيحة، وأُضيفت درجتك إلى نقاطك.</p>';
     else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(S.test && S.test.n === d.n ? S.test.limit - S.test.used : st.left) + '</b>.</p><a class="btn wide" href="#test">أكمل الاختبار</a>';
     else if (st.state === 'soon' && Date.now() < (ME._at || 0) + st.wait) {
-      h += '<p>يُفتح الاختبار اليوم ' + openTxt(d.open) + '، إن شاء الله.</p><ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul>';
+      h += '<p>يُفتح الاختبار اليوم ' + openTxt(d.open) + '، إن شاء الله.</p><ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul>';
       clearTimeout(testCard.t); testCard.t = setTimeout(function () { if (S.tab === 'home') render(); }, Math.min(6 * 3600000, (ME._at || 0) + st.wait - Date.now() + 1000));
     }
     else if (!st.approved) h += '<p class="muted">يُنشر الاختبار هنا اليوم بعد قليل، إن شاء الله.</p>';
-    else h += '<ul class="tc-rules"><li>' + ar(d.count) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li>' + (d.close ? '<li>مفتوح حتى ' + dayName(d.close) + ' الساعة 12 منتصف الليل</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
+    else h += '<ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li>' + (d.close ? '<li>مفتوح حتى ' + dayName(d.close) + ' الساعة 12 منتصف الليل</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
     return h + '</section>';
   }
   function testIntro(n) {
-    var d = testDef(n);
+    var d = testDef(n), cnt = (testState(n) || {}).count || d.count;
     sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📝</span><h2>' + esc(d.title) + '</h2></div><ul class="tc-rules">' +
-      '<li>' + ar(d.count) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
+      '<li>' + ar(cnt) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
       '<li>المدة ' + ar(d.minutes) + ' دقيقة.</li>' + (d.close ? '<li>يُغلق الاختبار ' + dayName(d.close) + ' الساعة 12 منتصف الليل.</li>' : '') +
       '<li>محاولة واحدة فقط، ويُسلَّم الاختبار تلقائيًّا إذا انتهى الوقت.</li>' +
       '<li>تتنقل بين الأسئلة وتغيّر إجابتك متى شئت قبل التسليم.</li></ul>' +

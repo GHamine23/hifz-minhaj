@@ -169,8 +169,9 @@
   function setDraft(n, q) { try { if (q) localStorage.setItem(draftKey(n), JSON.stringify(q)); else localStorage.removeItem(draftKey(n)); } catch (e) {} }
   function items() { return (window.HM_DATA && window.HM_DATA.items) || []; }
   function qHTML(q, i, editable) {
-    var h = '<li class="tq"><div class="tq-top"><b class="num">' + ar(i + 1) + '</b><span class="chip">' + esc(TestGen.LABEL[q.kind]) + '</span><span class="chip lv' + q.level + '">' + LEVEL[q.level] + '</span><span class="muted small">الورد ' + ar(q.ward) + '</span>' +
-      (editable ? '<button type="button" class="link-btn" data-act="tq-replace" data-i="' + i + '">↻ استبدل</button>' : '') + '</div>';
+    var h = '<li class="tq"><div class="tq-top"><b class="num">' + ar(i + 1) + '</b><span class="chip">' + esc(TestGen.LABEL[q.kind]) + '</span><span class="chip lv' + q.level + '">' + LEVEL[q.level] + '</span>' + (q.ward ? '<span class="muted small">الورد ' + ar(q.ward) + '</span>' : '') +
+      (editable ? '<span class="tq-acts">' + (q.kind !== 'custom' ? '<button type="button" class="link-btn" data-act="tq-replace" data-i="' + i + '">↻ استبدل</button>' : '') +
+        '<button type="button" class="link-btn" data-act="tq-edit-q" data-i="' + i + '">✎ عدّل</button><button type="button" class="link-btn del" data-act="tq-del" data-i="' + i + '">🗑 احذف</button></span>' : '') + '</div>';
     h += '<p class="tq-q">' + esc(q.q) + (q.intro ? ' <span class="muted small">(' + esc(q.intro) + ')</span>' : '') + '</p>';
     if (q.show) h += '<div class="tq-show' + (q.quran ? ' quran' : '') + '">' + TestGen.html(q.show) + '</div>';
     if (q.kind === 'order') {
@@ -267,15 +268,78 @@
       if (!dr) { h += '<button class="btn wide" type="button" data-act="tq-gen" data-n="' + t.n + '">ولّد الأسئلة</button></section>'; return; }
       var kinds = {}; dr.forEach(function (q) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; });
       if (editing) h += '<p class="catch-note">تعدّل الآن نسخة من الأسئلة المعتمدة، ويبقى المعتمد ظاهرًا للطلاب حتى تضغط «اعتمد التعديل».</p>';
-      h += '<p class="small">مسودة في جهازك: ' + Object.keys(kinds).map(function (k) { return esc(TestGen.LABEL[k]) + ' ' + ar(kinds[k]); }).join('، ') + '.</p>' +
+      h += '<p class="small">عدد الأسئلة: <b>' + ar(dr.length) + '</b>. مسودة في جهازك: ' + Object.keys(kinds).map(function (k) { return esc(TestGen.LABEL[k]) + ' ' + ar(kinds[k]); }).join('، ') + '.</p>' +
         '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>' +
         '<div class="nav2"><button class="btn ghost" type="button" data-act="tq-regen" data-n="' + t.n + '">ولّد كلها من جديد</button><button class="btn" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">' + (editing ? 'اعتمد التعديل' : 'اعتمد الأسئلة') + '</button></div>' +
         (editing ? '<button class="btn ghost wide" type="button" data-act="tq-edit-cancel">إلغاء التعديل</button>' : '') + '</section>';
       h += '<section class="card"><h2>راجع الأسئلة</h2><p class="muted small">الإجابة الصحيحة معلَّمة بـ ✓. وما لا يعجبك اضغط «استبدل» فيأتيك سؤال من نوعه.</p><ol class="tqs">' + dr.map(function (q, i) { return qHTML(q, i, true); }).join('') + '</ol>' +
+        '<button class="btn soft wide" type="button" data-act="tq-add">＋ أضف سؤالًا</button>' +
         '<button class="btn wide" type="button" data-act="tq-approve-ask" data-n="' + t.n + '">' + (editing ? 'اعتمد التعديل' : 'اعتمد الأسئلة') + '</button></section>';
     });
     view.innerHTML = h;
   }
+  /* ---------- تعديل سؤال، وإضافته، وحذفه (في المسودة) ---------- */
+  function draftTest() { return S.tests.filter(function (t) { return (!t.questions || S.editing === t.n) && getDraft(t.n); })[0]; }
+  var BLANK = '____';
+  function eqSheet() {
+    var E = S.eq, q = E.q, h = '<h2>' + (E.isNew ? 'سؤال جديد' : 'تعديل السؤال ' + ar(E.i + 1)) + ' <span class="chip">' + esc(TestGen.LABEL[q.kind] || '') + '</span></h2><div class="eq">';
+    h += '<label class="lbl">نص السؤال<input id="eqQ" type="text" maxlength="300" value="' + esc(q.q) + '"></label>';
+    h += '<label class="lbl">سطر توضيحي (اختياري)<input id="eqI" type="text" maxlength="400" value="' + esc(q.intro || '') + '"></label>';
+    h += '<label class="lbl">النص المعروض للطالب (اختياري)' + (q.kind === 'cloze' || q.kind === 'exact' ? '، ومكان الناقص ' + BLANK : '') + '<textarea id="eqS" rows="3" maxlength="2500">' + esc(String(q.show || '').replace('\u2063', BLANK)) + '</textarea></label>';
+    h += '<div class="lbl">الصعوبة</div><div class="seg" role="group">' + [[1, 'سهل'], [2, 'متوسط'], [3, 'صعب']].map(function (l) { return '<button type="button" data-act="eq-lv" data-v="' + l[0] + '" aria-pressed="' + (q.level === l[0]) + '">' + l[1] + '</button>'; }).join('') + '</div>';
+    if (q.kind === 'order') {
+      h += '<div class="lbl">الأجزاء بترتيبها الصحيح (تظهر للطالب مخلوطة)</div>' + E.parts.map(function (p, k) {
+        return '<div class="eq-row"><b class="num">' + ar(k + 1) + '</b><input type="text" data-eqp="' + k + '" maxlength="800" value="' + esc(p) + '">' + (E.parts.length > 3 ? '<button type="button" class="icon-btn" data-act="eq-delp" data-k="' + k + '" aria-label="احذف">✕</button>' : '') + '</div>';
+      }).join('') + (E.parts.length < 6 ? '<button type="button" class="link-btn" data-act="eq-addp">＋ جزء</button>' : '');
+    } else {
+      h += '<div class="lbl">الخيارات، واختر الصحيح بالدائرة</div>' + q.opts.map(function (o, k) {
+        return '<div class="eq-row"><input type="radio" name="eqA" value="' + k + '"' + (q.a === k ? ' checked' : '') + ' aria-label="الصحيح"><input type="text" data-eqo="' + k + '" maxlength="800" value="' + esc(o) + '">' + (q.opts.length > 2 ? '<button type="button" class="icon-btn" data-act="eq-delo" data-k="' + k + '" aria-label="احذف">✕</button>' : '') + '</div>';
+      }).join('') + (q.opts.length < 6 ? '<button type="button" class="link-btn" data-act="eq-addo">＋ خيار</button>' : '');
+    }
+    h += '</div><div class="nav2"><button class="btn ghost" type="button" data-act="close">إلغاء</button><button class="btn" type="button" data-act="eq-save">حفظ السؤال</button></div>';
+    sheet(h);
+  }
+  function eqCollect() {
+    var E = S.eq, q = E.q, v = function (id) { var el = $('#' + id); return el ? el.value : ''; };
+    q.q = v('eqQ'); q.intro = v('eqI'); q.show = v('eqS').replace(BLANK, '\u2063');
+    if (q.kind === 'order') E.parts = E.parts.map(function (p, k) { var el = document.querySelector('[data-eqp="' + k + '"]'); return el ? el.value : p; });
+    else {
+      q.opts = q.opts.map(function (o, k) { var el = document.querySelector('[data-eqo="' + k + '"]'); return el ? el.value : o; });
+      var r = document.querySelector('input[name=eqA]:checked'); if (r) q.a = +r.value;
+    }
+  }
+  function eqOpen(i, q, isNew) {
+    q = JSON.parse(JSON.stringify(q));
+    var parts = q.kind === 'order' ? q.a.map(function (pi) { return q.parts[pi]; }) : null;
+    S.eq = { i: i, q: q, parts: parts, isNew: !!isNew }; eqSheet();
+  }
+  function eqSave() {
+    eqCollect();
+    var E = S.eq, q = E.q, t = draftTest(), dr = getDraft(t.n);
+    q.q = q.q.trim(); q.intro = q.intro.trim(); q.show = q.show.trim();
+    if (!q.q) return toast('اكتب نص السؤال.');
+    if (q.kind === 'order') {
+      var ps = E.parts.map(function (p) { return p.trim(); });
+      if (ps.length < 3 || ps.some(function (p) { return !p; })) return toast('اكتب الأجزاء كلها (ثلاثة على الأقل).');
+      var idx = ps.map(function (p, k) { return k; }), sh, R = TestGen.rng(Date.now());
+      do { sh = TestGen.shuffle(idx, R); } while (sh.every(function (x, k) { return x === k; }));
+      q.parts = sh.map(function (k) { return ps[k]; }); q.a = idx.map(function (k) { return sh.indexOf(k); });
+    } else {
+      q.opts = q.opts.map(function (o) { return o.trim(); });
+      if (q.opts.some(function (o) { return !o; })) return toast('اكتب الخيارات كلها، أو احذف الفارغ منها.');
+      if (!(q.a >= 0 && q.a < q.opts.length)) return toast('اختر الإجابة الصحيحة.');
+    }
+    if (E.isNew) dr.push(q); else dr[E.i] = q;
+    setDraft(t.n, dr); S.eq = null; closeSheet(); renderTest();
+    var li = document.querySelectorAll('.tqs .tq')[E.isNew ? dr.length - 1 : E.i]; if (li) { li.scrollIntoView({ block: 'center' }); li.classList.add('flash'); }
+    toast(E.isNew ? 'أُضيف السؤال' : 'حُفظ التعديل');
+  }
+  function addSheet() {
+    sheet('<h2>أضف سؤالًا</h2><p class="muted small">سؤال تولّده المنصة من نوع تختاره (من عنصر لم يُسأل عنه إن أمكن)، أو سؤال تكتبه أنت.</p><div class="opt-grid">' +
+      TestGen.ADDABLE.map(function (k) { return '<button type="button" class="opt" data-act="tq-add-kind" data-k="' + k + '"><b>' + esc(TestGen.LABEL[k]) + '</b></button>'; }).join('') +
+      '<button type="button" class="opt" data-act="tq-add-custom"><b>✍️ سؤال تكتبه أنت</b><span>اختيار من متعدد</span></button></div><button class="btn ghost" type="button" data-act="close">إلغاء</button>');
+  }
+
   function loadTests() {
     var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; });
     return pre.then(function () { return Api.call('admin.test'); }).then(function (res) { S.tests = res.tests; if (S.tab === 'test') renderTest(); })
@@ -303,7 +367,7 @@
     var t = e.target.closest('#atabs button'); if (t) { S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
     var b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
     var a = b.dataset.act;
-    if (a === 'close') closeSheet();
+    if (a === 'close') { closeSheet(); S.eq = null; }
     else if (a === 'f') { S[b.dataset.k] = b.dataset.v; render(); }
     else if (a === 'ward') { S.ward = +b.dataset.n; render(); }
     else if (a === 'student') studentSheet(b.dataset.id);
@@ -319,6 +383,30 @@
         '<p class="muted small">لا يمكن سحب الرسالة بعد إرسالها.</p><div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="send" data-n="' + rr.length + '">أرسل الآن</button></div>');
     }
     else if (a === 'pv-start') startPreview(+b.dataset.n);
+    else if (a === 'tq-edit-q') { var dt = draftTest(); eqOpen(+b.dataset.i, getDraft(dt.n)[+b.dataset.i]); }
+    else if (a === 'eq-lv') { eqCollect(); S.eq.q.level = +b.dataset.v; eqSheet(); }
+    else if (a === 'eq-addo') { eqCollect(); S.eq.q.opts.push(''); eqSheet(); }
+    else if (a === 'eq-delo') { eqCollect(); var dk = +b.dataset.k; S.eq.q.opts.splice(dk, 1); if (S.eq.q.a === dk) S.eq.q.a = 0; else if (S.eq.q.a > dk) S.eq.q.a--; eqSheet(); }
+    else if (a === 'eq-addp') { eqCollect(); S.eq.parts.push(''); eqSheet(); }
+    else if (a === 'eq-delp') { eqCollect(); S.eq.parts.splice(+b.dataset.k, 1); eqSheet(); }
+    else if (a === 'eq-save') eqSave();
+    else if (a === 'tq-del') {
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد الحذف'; return; }
+      var t3 = draftTest(), d3 = getDraft(t3.n);
+      if (d3.length <= 5) return toast('لا يقل الاختبار عن 5 أسئلة.');
+      d3.splice(+b.dataset.i, 1); setDraft(t3.n, d3); renderTest(); toast('حُذف السؤال');
+    }
+    else if (a === 'tq-add') addSheet();
+    else if (a === 'tq-add-kind') {
+      var t4 = draftTest(), d4 = getDraft(t4.n);
+      if (d4.length >= 60) return toast('لا يزيد الاختبار عن 60 سؤالًا.');
+      var nq = TestGen.add(t4.def, items(), d4, b.dataset.k, Date.now());
+      if (!nq) return toast('لا يتوفر سؤال من هذا النوع الآن.');
+      d4.push(nq); setDraft(t4.n, d4); closeSheet(); renderTest();
+      var l4 = document.querySelectorAll('.tqs .tq'); if (l4.length) { l4[l4.length - 1].scrollIntoView({ block: 'center' }); l4[l4.length - 1].classList.add('flash'); }
+      toast('أُضيف السؤال');
+    }
+    else if (a === 'tq-add-custom') { var t5 = draftTest(), d5 = getDraft(t5.n); eqOpen(d5.length, TestGen.blank(d5), true); }
     else if (a === 'tq-edit') { var en = +b.dataset.n; setDraft(en, JSON.parse(JSON.stringify(testOf(en).questions))); S.editing = en; renderTest(); window.scrollTo(0, 0); }
     else if (a === 'tq-edit-cancel') { S.editing = null; renderTest(); window.scrollTo(0, 0); }
     else if (a === 'pv-pick') { S.pv.ans[S.pv.qs[S.pv.i].id] = +b.dataset.o; renderPreview(); }

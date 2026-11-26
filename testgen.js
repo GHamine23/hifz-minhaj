@@ -23,7 +23,9 @@ var TestGen = (function () {
     var d = 0;
     return words(it).filter(function (w) { var inV = d > 0 || w.indexOf('﴿') >= 0; if (w.indexOf('﴿') >= 0) d++; if (w.indexOf('﴾') >= 0) d = Math.max(0, d - 1); return !inV; });
   }
-  function ctx(it) { return it.type === 'ayah' ? 'من آية ' + ar(it.ref_text) : it.type === 'note' ? 'من الفوائد' : 'الحديث ' + ar(it.no); }
+  /* أرقام الأحاديث (رقمه في الكتاب، وأرقامه في المصادر) ليست من المطلوب حفظه (قرار أمين ٢٦ نوفمبر)، فلا تُعرض ولا يُسأل عنها */
+  function noNums(s) { return String(s).replace(/\s*\([٠-٩0-9،,\s\-–]+\)/g, '').replace(/\s+([،.])/g, '$1').replace(/\s+/g, ' ').trim(); }
+  function ctx(it) { return it.type === 'ayah' ? 'من آية ' + ar(it.ref_text) : it.type === 'note' ? 'من الفوائد' : 'من حديث ' + noNums(it.narrator).split(' ').filter(function (w, i) { return i || ['عن', 'وعن', 'قال'].indexOf(bare(w)) < 0; }).join(' '); }
   var STOP = { 'من': 1, 'في': 1, 'علي': 1, 'الي': 1, 'عن': 1, 'الله': 1, 'الذي': 1, 'التي': 1, 'الذين': 1, 'ان': 1, 'كان': 1, 'قال': 1, 'ما': 1, 'لا': 1, 'هو': 1, 'هم': 1, 'ثم': 1, 'او': 1, 'اذا': 1, 'ذلك': 1, 'هذا': 1, 'رسول': 1, 'صلي': 1, 'عليه': 1, 'وسلم': 1, 'رضي': 1, 'عنه': 1, 'عنها': 1 };
   function clean(w) { return w.replace(/^[«(\["]+|[»)\]"،.:؛؟!]+$/g, ''); }
   /* هل النافذة تقطع آية مقتبسة داخل الحديث؟ */
@@ -46,7 +48,8 @@ var TestGen = (function () {
       return { level: 1, q: 'من راوي هذا الحديث؟', intro: '', show: (it.lead ? it.lead + ' ' : '') + ws.slice(0, n).join(' ') + (n < ws.length ? ' …' : ''), opts: m.opts, a: m.a };
     },
     source: function (it, all, R) {
-      var m = mcq(it.source, all.filter(function (x) { return x.type === 'hadith'; }).map(function (x) { return x.source; }), R);
+      // المصدر بلا أرقام: يتميّز الصحيح بأسماء الكتب وحدها
+      var m = mcq(noNums(it.source), all.filter(function (x) { return x.type === 'hadith'; }).map(function (x) { return noNums(x.source); }), R);
       if (!m) return null;
       var ws = words(it), n = Math.min(ws.length, 12);
       return { level: 1, q: 'ما مصدر هذا الحديث؟', intro: '', show: it.narrator + ' ' + (it.lead ? it.lead + ' ' : '') + ws.slice(0, n).join(' ') + (n < ws.length ? ' …' : ''), opts: m.opts, a: m.a };
@@ -142,10 +145,10 @@ var TestGen = (function () {
     return { level: 3, q: 'ما مصدر هذا الحديث بدقة؟', intro: 'انتبه للأرقام وأسماء الكتب', show: it.narrator + ' ' + (it.lead ? it.lead + ' ' : '') + ws.slice(0, n).join(' ') + (n < ws.length ? ' …' : ''), opts: opts, a: opts.indexOf(it.source) };
   };
   MAKE.rev = function (it, all, R) {
-    var others = all.filter(function (x) { return x.type === 'hadith' && x.id !== it.id && bare(x.source) !== bare(it.source); }).map(function (x) { return head(x, 8); });
+    var others = all.filter(function (x) { return x.type === 'hadith' && x.id !== it.id && (bare(noNums(x.source)) !== bare(noNums(it.source)) || bare(x.narrator) !== bare(it.narrator)); }).map(function (x) { return head(x, 8); });
     var right = head(it, 8), m = mcq(right, others, R);
     if (!m) return null;
-    return { level: 2, q: 'أي حديث هذا راويه وهذا مصدره؟', intro: '', show: it.narrator + '، ' + it.source, opts: m.opts, a: m.a };
+    return { level: 2, q: 'أي حديث هذا راويه وهذا مصدره؟', intro: '', show: it.narrator + '، ' + noNums(it.source), opts: m.opts, a: m.a };
   };
   MAKE.exact = function (it, all, R) {
     var ws = it.type === 'hadith' ? plainWords(it) : words(it); if (ws.length < 9) return null;
@@ -189,11 +192,12 @@ var TestGen = (function () {
     complete: function (it) { return words(it).length >= 10; },
     order: function (it) { return words(it).length >= 9; }
   };
-  var LABEL = { narrator: 'من الراوي', source: 'ما المصدر', cloze: 'الكلمة الناقصة', complete: 'أكمل', order: 'رتّب', source2: 'المصدر بدقة', rev: 'أي حديث', exact: 'الصياغة الدقيقة', next: 'ما بعده' };
+  var LABEL = { narrator: 'من الراوي', source: 'ما المصدر', cloze: 'الكلمة الناقصة', complete: 'أكمل', order: 'رتّب', source2: 'المصدر بدقة', rev: 'أي حديث', exact: 'الصياغة الدقيقة', next: 'ما بعده', custom: 'سؤال خاص' };
   /* توزيع الأنواع (لثلاثين سؤالًا):
      سهلة ٨: راوٍ ٤، مصدر ٤. متوسطة ١٢: كلمة ناقصة ٦، أكمل ٤، أي حديث ٢.
-     صعبة ١٠: رتّب ٣، الصياغة الدقيقة ٣، المصدر بدقة ٢، ما بعده ٢ */
-  var MIX = [['narrator', 4], ['source', 4], ['cloze', 6], ['complete', 4], ['rev', 2], ['order', 3], ['exact', 3], ['source2', 2], ['next', 2]];
+     صعبة ١٠: رتّب ٣، الصياغة الدقيقة ٤، ما بعده ٣. («المصدر بدقة» أُلغي: كان يختبر الأرقام) */
+  var MIX = [['narrator', 4], ['source', 4], ['cloze', 6], ['complete', 4], ['rev', 2], ['order', 3], ['exact', 4], ['next', 3]];
+  var ADDABLE = ['narrator', 'source', 'cloze', 'complete', 'rev', 'order', 'exact', 'next'];
 
   function one(kind, items, all, R, use, wuse) {
     var el = items.filter(ELIG[kind]);
@@ -216,7 +220,10 @@ var TestGen = (function () {
     return out;
   }
   /* def: {wards, count}، all: عناصر المحتوى المعتمدة كلها */
+  /* البدائل من الأوراد المحفوظة فقط (لا من أوراد بعد الاختبار) */
+  function upto(def, all) { var mx = Math.max.apply(null, def.wards); return all.filter(function (it) { return it.ward <= mx; }); }
   function generate(def, all, seed) {
+    all = upto(def, all);
     var R = rng(seed || Date.now()), items = all.filter(function (it) { return def.wards.indexOf(it.ward) >= 0; }), use = {}, wuse = {}, qs = [];
     counts(def.count).forEach(function (m) {
       // الكلمة الناقصة وأكمل: آيات وأحاديث بالتناوب
@@ -239,20 +246,32 @@ var TestGen = (function () {
   }
   /* استبدال سؤال واحد بسؤال من نوعه، من عنصر آخر إن أمكن */
   function replace(def, all, qs, i, seed) {
+    all = upto(def, all);
     var R = rng(seed || Date.now()), items = all.filter(function (it) { return def.wards.indexOf(it.ward) >= 0; }), use = {}, wuse = {};
     qs.forEach(function (q, k) { if (k !== i) { use[q.item] = (use[q.item] || 0) + 1; wuse[q.ward] = (wuse[q.ward] || 0) + 1; } });
     use[qs[i].item] = (use[qs[i].item] || 0) + 5;
-    var q = one(qs[i].kind, items, all, R, use, wuse);
+    var q = one(ELIG[qs[i].kind] && qs[i].kind !== 'source2' ? qs[i].kind : 'exact', items, all, R, use, wuse);
     if (!q) return qs;
     q.id = qs[i].id;
     var out = qs.slice(); out[i] = q; return out;
   }
+  function nextId(qs) { return 'q' + (qs.reduce(function (m, q) { return Math.max(m, +String(q.id).slice(1) || 0); }, 0) + 1); }
+  /* إضافة سؤال مولَّد من نوع يختاره المدير، من عنصر لم يُسأل عنه إن أمكن */
+  function add(def, all, qs, kind, seed) {
+    all = upto(def, all);
+    var R = rng(seed || Date.now()), items = all.filter(function (it) { return def.wards.indexOf(it.ward) >= 0; }), use = {}, wuse = {};
+    qs.forEach(function (q) { use[q.item] = (use[q.item] || 0) + 1; wuse[q.ward] = (wuse[q.ward] || 0) + 1; });
+    var q = one(kind, items, all, R, use, wuse); if (!q) return null;
+    q.id = nextId(qs); return q;
+  }
+  /* سؤال يكتبه المدير: اختيار من متعدد */
+  function blank(qs) { return { id: nextId(qs), kind: 'custom', level: 2, item: '', ward: 0, q: '', intro: '', show: '', quran: false, opts: ['', '', '', ''], a: 0 }; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   /* نص السؤال: الآيات المقتبسة ﴿…﴾ بخط الآيات، ومكان الكلمة الناقصة */
   function html(text, blank) {
     var out = esc(text).replace(/﴿[^﴾]*﴾/g, function (m) { return '<span class="q">' + m + '</span>'; });
     return out.replace('\u2063', blank || '<span class="blank" aria-label="كلمة ناقصة"></span>');
   }
-  return { generate: generate, replace: replace, html: html, rng: rng, shuffle: shuffle, LABEL: LABEL, bare: bare };
+  return { generate: generate, replace: replace, add: add, blank: blank, html: html, rng: rng, shuffle: shuffle, LABEL: LABEL, ADDABLE: ADDABLE, bare: bare, noNums: noNums };
 })();
 if (typeof module !== 'undefined') module.exports = TestGen;

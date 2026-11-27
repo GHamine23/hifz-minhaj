@@ -468,7 +468,25 @@
       '<div class="pf-row"><span class="lbl">المسار</span>' + chips('pf-track', ['إثمار ١', 'إثمار ٢', 'إثمار ٣'], st.track) + '</div>' +
       '<div class="pf-row"><span class="lbl">الجنس</span>' + chips('pf-gender', ['ذكر', 'أنثى'], st.gender, once) +
       '<p class="pf-note" id="pfNote">' + (once ? 'غيّرت الجنس من قبل، فلا يتغير إلا عن طريق إدارة المسابقة.' : 'الجنس يُغيَّر مرة واحدة فقط، لأنه يحدد قسمك في الترتيب.') + '</p></div></div>' +
-      '<div class="stack"><button class="btn wide" type="button" data-act="pf-save">حفظ</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button></div>');
+      '<div class="stack"><button class="btn wide" type="button" data-act="pf-save">حفظ</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button></div>' +
+      '<p class="pf-note">إن ظهر لك اسم غيرك، فأنت تفتح رابط شخص آخر. اخرج واطلب رابطك من البوت بالأمر /link. وإن كنت داخل تيليجرام فالمنصة تعرفك بحساب تيليجرام المفتوح.</p>' +
+      '<button class="link-btn danger wide" type="button" data-act="logout">لست هذا الطالب؟ اخرج من هذا الحساب</button>');
+  }
+  /* نافذة التكريم: هدية من أتم الأوراد الستة كاملة في وقتها (مرة واحدة) */
+  function honorSheet(h) {
+    sheet('<div class="honor"><div class="honor-gift" aria-hidden="true">🎁</div>' +
+      '<p class="honor-kicker">تكريم خاص</p><h2>أتممت الأوراد الستة كاملة في وقتها</h2>' +
+      '<p class="pts-big">+ ' + ar(h.points) + ' <small>نقاط هدية</small></p>' +
+      '<p class="muted">أُضيفت إلى رصيدك، ومجموعك الآن ' + ar(ME.total) + ' نقطة. بارك الله فيك وزادك من فضله.</p></div>' +
+      '<button class="btn wide" type="button" data-act="honor-ok">تم، جزاك الله خيرًا</button>');
+  }
+  function maybeHonor() {
+    if (!ME || !ME.honor || S.honorShown || S.tab === 'test') return;
+    S.honorShown = 1;
+    setTimeout(function () {
+      if (!ME || !ME.honor || S.tab === 'test' || !$('#sheet').hidden) { S.honorShown = 0; return; }
+      honorSheet(ME.honor);
+    }, 400);
   }
   function pfPick(b) {
     b.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
@@ -928,6 +946,7 @@
     if (S.tab !== 'review') { S.fc = null; S.quiz = null; }
     view.classList.remove('enter'); render(); void view.offsetWidth; view.classList.add('enter'); clearTimeout(route.t); route.t = setTimeout(function () { view.classList.remove('enter'); }, 700);
     window.scrollTo(0, 0);
+    maybeHonor();
   }
   window.addEventListener('hashchange', route);
 
@@ -975,6 +994,17 @@
         if (S.focus) stopFocus();
         render(); doneSuccess(n, wasDone);
       }).catch(function (err) { document.querySelectorAll('.rates button').forEach(function (x) { x.disabled = false; }); b.classList.remove('busy'); toast(err.message); });
+    }
+    else if (a === 'honor-ok') {
+      var hk = ME.honor && ME.honor.key;
+      ME.honor = null; saveBoot(); closeSheet();
+      if (hk) Api.call('honor.seen', { key: hk }).catch(function () {});
+      toast('بارك الله فيك، وزادك من فضله');
+      render();
+    }
+    else if (a === 'logout') {
+      try { localStorage.removeItem('hm.token'); localStorage.removeItem('hm.boot'); } catch (e) {}
+      location.hash = '#home'; location.reload();
     }
     else if (a === 'profile') profileSheet();
     else if (a === 'pf-track' || a === 'pf-gender') pfPick(b);
@@ -1129,7 +1159,7 @@
     var pb = Api.demo ? pc.then(function () { return Api.call('boot'); }) : Api.call('boot');   // المحتوى والبيانات معًا لا واحدًا بعد واحد
     Promise.all([pc, pb]).then(function (res) {
       D = res[0]; ls('content', D);
-      if (!wrote) { ME = res[1]; ME._at = Date.now(); saveBoot(); }
+      if (!wrote) { ME = res[1]; ME._at = Date.now(); saveBoot(); maybeHonor(); }
       if (ME.srs && !Object.keys(srs).length) { srs = ME.srs; ls('srs', srs); }
       if (!quick) route();
       else if (S.tab === 'home' || S.tab === 'stats' || (S.tab === 'session' && !S.ready) || (S.tab === 'test' && !S.test)) render();

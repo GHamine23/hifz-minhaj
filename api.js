@@ -129,8 +129,9 @@ var Api = (function () {
     var b = boot(s); b.result = { right: r.right, total: r.total, score: r.score }; return b;
   }
   function boot(s) {
-    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0) + testPts(s);
-    return { ok: true, demo: true, student: s.student, today: localToday(), completions: s.completions, total: total, rank: rankOf(s), srs: s.srs, admin: qs.has('admin'), tests: demoTests(s) };
+    var honor = qs.has('honor') ? { key: 'six-ontime-2026-11', points: 10 } : null;
+    var total = Object.keys(s.completions).reduce(function (a, k) { return a + s.completions[k].points; }, 0) + testPts(s) + (honor ? honor.points : 0);
+    return { ok: true, demo: true, student: s.student, today: localToday(), completions: s.completions, total: total, bonus: honor ? honor.points : 0, honor: honor, rank: rankOf(s), srs: s.srs, admin: qs.has('admin'), tests: demoTests(s) };
   }
   function mock(a, body) {
     var s = demoState();
@@ -149,6 +150,7 @@ var Api = (function () {
           return res(boot(s));
         }
         if (a === 'srs') { s.srs = body.srs; store('hm.demo', s); return res({ ok: true }); }
+        if (a === 'honor.seen') return res({ ok: true });
         if (a === 'profile') {
           var nm = String(body.name || '').replace(/\s+/g, ' ').trim();
           if (nm.length < 2 || nm.length > 40) return rej(new Error('اكتب اسمك بين حرفين وأربعين حرفًا.'));

@@ -488,3 +488,12 @@ body.in-test .test-sbar{bottom:0}
 .catch-list{border:1.5px solid var(--accent)}
 .catch-list h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .catch-note{background:var(--accent-soft);color:var(--accent-ink);border-radius:12px;padding:8px 12px;font-weight:700}
+/* نافذة تكريم من أتم الأوراد الستة في وقتها */
+.honor{text-align:center;padding:4px 2px 2px}
+.honor-gift{font-size:58px;line-height:1;margin:2px 0 8px;display:inline-block;animation:honor-pop .7s cubic-bezier(.2,.9,.3,1.4) both}
+.honor-kicker{margin:0;color:var(--accent);font-weight:800;letter-spacing:.04em}
+.honor h2{margin:4px 0 10px;font-family:var(--font-head);font-size:1.35rem;line-height:1.5}
+.honor .pts-big{margin:2px 0 8px}
+@keyframes honor-pop{0%{transform:scale(.4) rotate(-12deg);opacity:0}60%{transform:scale(1.12) rotate(4deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.honor-gift{animation:none}}
+.link-btn.danger{color:var(--miss)}

@@ -66,7 +66,8 @@
   function openedWards() { return A.wards.filter(function (w) { return w.date <= A.today; }); }
   function renderToday() {
     var ow = openedWards(), w = S.ward ? A.wards.filter(function (x) { return x.n === S.ward; })[0] : (ow.filter(function (x) { return x.date === A.today; })[0] || ow[ow.length - 1]);
-    var h = '<div class="hello"><h1>' + dateTxt(A.today) + '</h1><p class="muted">' + ar(A.students.length) + ' مسجّلًا في المسابقة.</p></div>';
+    var gifts = A.students.filter(function (st) { return st.honor; }).length;
+    var h = '<div class="hello"><h1>' + dateTxt(A.today) + '</h1><p class="muted">' + ar(A.students.length) + ' مسجّلًا في المسابقة' + (gifts ? '، ومنهم <b>' + ar(gifts) + '</b> أتموا الأوراد الستة في وقتها ونالوا هدية التكريم.' : '.') + '</p></div>';
     if (!w) return view.innerHTML = h + '<section class="card"><p>لم يُفتح أي ورد بعد.</p></section>';
     S.ward = w.n;
     h += '<div class="wchips" role="group" aria-label="اختر الورد">' + ow.slice().reverse().map(function (x) {
@@ -99,7 +100,7 @@
     h += '<p class="muted small">' + ar(list.length) + ' طالبًا</p><section class="card slist"><ul>' + list.map(function (st, i) {
       var m = missedOf(st).length;
       return '<li><button type="button" data-act="student" data-id="' + esc(st.id) + '"><span class="pos">' + ar(i + 1) + '</span><span class="nm">' + esc(st.name) + '<small>' + esc(ar(st.track)) + '، ' + (st.gender === 'أنثى' ? 'طالبة' : 'طالب') + (st.seen ? '، آخر دخول ' + shortDate(String(st.seen).slice(0, 10)) : '') + '</small></span>' +
-        '<span class="pts">' + ar(st.points) + '<small>نقطة</small></span>' + (m ? '<span class="chip miss">فاته ' + ar(m) + '</span>' : '<span class="chip ok">منتظم</span>') + '</button></li>';
+        '<span class="pts">' + ar(st.points) + '<small>نقطة</small></span>' + (st.honor ? '<span class="chip gift">🎁 +' + ar(st.bonus) + '</span>' : '') + (m ? '<span class="chip miss">فاته ' + ar(m) + '</span>' : '<span class="chip ok">منتظم</span>') + '</button></li>';
     }).join('') + '</ul></section>';
     view.innerHTML = h;
     var q = $('#q'); if (q && S.qFocus) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -112,7 +113,7 @@
     }).join('') + Object.keys(st.tests || {}).map(function (n) {
       return '<li><span class="d">اختبار</span><span class="t">الاختبار ' + ar(n) + '</span><span class="chip ok">' + ar(st.tests[n]) + ' نقطة</span></li>';
     }).join('');
-    sheet('<h2>' + esc(st.name) + '</h2><p class="muted">' + esc(ar(st.track)) + '، ' + (st.gender === 'أنثى' ? 'طالبة' : 'طالب') + '، ' + ar(st.points) + ' نقطة' + (st.seen ? '، آخر دخول ' + shortDate(String(st.seen).slice(0, 10)) : '') + '</p><ul class="sched">' + rows + '</ul><button class="btn ghost" type="button" data-act="close">إغلاق</button>');
+    sheet('<h2>' + esc(st.name) + '</h2><p class="muted">' + esc(ar(st.track)) + '، ' + (st.gender === 'أنثى' ? 'طالبة' : 'طالب') + '، ' + ar(st.points) + ' نقطة' + (st.honor ? ' (منها ' + ar(st.bonus) + ' هدية التكريم 🎁)' : '') + (st.seen ? '، آخر دخول ' + shortDate(String(st.seen).slice(0, 10)) : '') + '</p><ul class="sched">' + rows + '</ul><button class="btn ghost" type="button" data-act="close">إغلاق</button>');
   }
 
   /* ---------- النِّسَب ---------- */

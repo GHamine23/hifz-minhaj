@@ -74,3 +74,4 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:10
 .eq-row{display:flex;gap:8px;align-items:center}
 .eq-row input[type=text]{flex:1}
 .eq-row input[type=radio]{width:22px;height:22px;accent-color:var(--ok)}
+.chip.gift{background:var(--accent-soft);color:var(--accent-ink)}

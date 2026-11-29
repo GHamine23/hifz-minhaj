@@ -31,8 +31,8 @@
   var S = { tab: 'today', ward: null, track: '', gender: '', q: '', seg: 'not_today', mtrack: '', mgender: '', text: '' };
 
   /* ---------- حساب الحالات (مطابق لقواعد الخادم) ---------- */
-  function wardsBefore(st) { return A.wards.filter(function (w) { return w.date < st.today; }); }
-  function wardToday(st) { return A.wards.filter(function (w) { return w.date === st.today; })[0]; }
+  function wardsBefore(st) { return A.wards.filter(function (w) { return Rules.end(w) < st.today; }); }
+  function wardToday(st) { return A.wards.filter(function (w) { return Rules.on(w, st.today); })[0]; }
   function comp(st, n) { return st.comp && st.comp[n]; }
   function missedOf(st) { return wardsBefore(st).filter(function (w) { return !comp(st, w.n); }); }
   function doneCount(st) { return Object.keys(st.comp || {}).length; }
@@ -65,7 +65,7 @@
   /* ---------- اليوم ---------- */
   function openedWards() { return A.wards.filter(function (w) { return w.date <= A.today; }); }
   function renderToday() {
-    var ow = openedWards(), w = S.ward ? A.wards.filter(function (x) { return x.n === S.ward; })[0] : (ow.filter(function (x) { return x.date === A.today; })[0] || ow[ow.length - 1]);
+    var ow = openedWards(), w = S.ward ? A.wards.filter(function (x) { return x.n === S.ward; })[0] : (ow.filter(function (x) { return Rules.on(x, A.today); })[0] || ow[ow.length - 1]);
     var gifts = A.students.filter(function (st) { return st.honor; }).length;
     var h = '<div class="hello"><h1>' + dateTxt(A.today) + '</h1><p class="muted">' + ar(A.students.length) + ' مسجّلًا في المسابقة' + (gifts ? '، ومنهم <b>' + ar(gifts) + '</b> أتموا الأوراد الستة في وقتها ونالوا هدية التكريم.' : '.') + '</p></div>';
     if (!w) return view.innerHTML = h + '<section class="card"><p>لم يُفتح أي ورد بعد.</p></section>';
@@ -108,7 +108,7 @@
   function studentSheet(id) {
     var st = A.students.filter(function (x) { return String(x.id) === String(id); })[0]; if (!st) return;
     var rows = A.wards.filter(function (w) { return w.date <= st.today; }).map(function (w) {
-      var c = comp(st, w.n), stt = c ? (c.p === 10 ? '<span class="chip ok">تم، 10</span>' : '<span class="chip late">متأخر ' + ar(c.p) + '</span>') : (w.date === st.today ? '<span class="chip today">اليوم</span>' : '<span class="chip miss">فاته</span>');
+      var c = comp(st, w.n), stt = c ? (c.p === 10 ? '<span class="chip ok">تم، 10</span>' : '<span class="chip late">متأخر ' + ar(c.p) + '</span>') : (Rules.on(w, st.today) ? '<span class="chip today">اليوم</span>' : '<span class="chip miss">فاته</span>');
       return '<li><span class="d">' + shortDate(w.date) + '</span><span class="t">الورد ' + ar(w.n) + (c ? '<small>' + (RATE[c.r] || '') + '، سجّله ' + shortDate(String(c.d).slice(0, 10)) + '</small>' : '') + '</span>' + stt + '</li>';
     }).join('') + Object.keys(st.tests || {}).map(function (n) {
       return '<li><span class="d">اختبار</span><span class="t">الاختبار ' + ar(n) + '</span><span class="chip ok">' + ar(st.tests[n]) + ' نقطة</span></li>';

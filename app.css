@@ -497,3 +497,18 @@ body.in-test .test-sbar{bottom:0}
 @keyframes honor-pop{0%{transform:scale(.4) rotate(-12deg);opacity:0}60%{transform:scale(1.12) rotate(4deg);opacity:1}100%{transform:scale(1) rotate(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){.honor-gift{animation:none}}
 .link-btn.danger{color:var(--miss)}
+
+/* ===== الجدول الجديد: الورد يومان، وشريط ختم الحزمة ===== */
+.hero-days{font-size:.85rem;color:#f3d9e4;margin-top:4px}
+.pack-prog b{font-weight:800}
+.pack-left{margin:6px 0 0;opacity:.9}
+
+/* ===== مراجعة الاختبار ===== */
+.trev-q.is-bad{border-inline-start:4px solid var(--miss)}
+.trev-q.is-ok{border-inline-start:4px solid var(--ok)}
+.trev-opts{display:grid;gap:6px}
+.trev-opt{border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.trev-opt.right{background:var(--ok-soft);border-color:var(--ok)}
+.trev-opt.wrong{background:var(--miss-soft);border-color:var(--miss)}
+.trev-opt small{margin-inline-start:auto;font-size:.75rem;font-weight:700;color:var(--ink-2)}
+.ord-ans.mine li span{opacity:.85}

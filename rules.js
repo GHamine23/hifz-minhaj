@@ -13,21 +13,25 @@ var Rules = (function () {
 
   /* ward: {n, date}، localDate: تاريخ يوم الطالب بتوقيت بلده (yyyy-mm-dd).
      يعيد null إن لم يُفتح الورد بعد. */
+  /* آخر يوم للورد: من الورد ٨ صار للورد يومان (قرار أمين ٢٩ نوفمبر)، وقبله يوم واحد */
+  function end(ward) { return ward.end || ward.date; }
+  /* الورد قائم في هذا اليوم (يومه الأول أو الثاني) */
+  function on(ward, localDate) { return localDate >= ward.date && localDate <= end(ward); }
   function points(ward, localDate) {
     if (localDate < ward.date) return null;
-    if (localDate === ward.date) return 10;
+    if (localDate <= end(ward)) return 10;
     if (GRACE[ward.n] && localDate <= GRACE[ward.n]) return 10;
-    if (isFriday(localDate) || CATCH[localDate]) return 10;   // الاستدراك يوم الجمعة وأيام الاستدراك
+    if (CATCH[localDate]) return 10;   // أيام الاستدراك (٢٧–٢٩ نوفمبر). ولا استدراك يوم الجمعة بعدها، فالجمعة صارت يوم ورد
     return 5;
   }
 
   function status(ward, localDate, done) {
     if (done) return done.points === 10 ? 'ontime' : 'late';
     if (localDate < ward.date) return 'upcoming';
-    if (localDate === ward.date) return 'today';
+    if (localDate <= end(ward)) return 'today';
     return 'missed';
   }
 
-  return { points: points, status: status, isFriday: isFriday, GRACE: GRACE, CATCH: CATCH };
+  return { points: points, status: status, isFriday: isFriday, end: end, on: on, GRACE: GRACE, CATCH: CATCH };
 })();
 if (typeof module !== 'undefined') module.exports = Rules;

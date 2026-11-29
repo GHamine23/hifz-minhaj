@@ -45,7 +45,10 @@
   function wardItems(n) { return D.items.filter(function (i) { return i.ward === n; }); }
   function done(n) { return ME && ME.completions && ME.completions[n]; }
   function opened(w) { return w.date <= today(); }
-  function todayWard() { return D.wards.find(function (w) { return w.date === today(); }); }
+  function todayWard() { return D.wards.find(function (w) { return Rules.on(w, today()); }); }   // الورد القائم اليوم (له يومان من الورد ٨)
+  /* يوم المراجعة الشاملة: يوم بلا ورد قائم (الأحد، يوم الاختبار). وكان الجمعة قبل الجدول الجديد */
+  function fullDay() { return !todayWard(); }
+  function wDays(w) { return dayName(w.date) + (w.end ? ' و' + dayName(w.end) : '') + '<br>' + dateTxt(w.date); }
   function memorizedItems() { return D.items.filter(function (i) { return done(i.ward); }); }
 
   /* ---------- نص الحفظ: الدرجات الثلاث ---------- */
@@ -158,7 +161,7 @@
   }
   function dueItems() {
     var mem = memorizedItems();
-    if (Rules.isFriday(today())) return mem;               // الجمعة: كل المحفوظ
+    if (fullDay()) return mem;                             // يوم المراجعة الشاملة: كل المحفوظ
     var due = mem.filter(function (i) { return !srs[i.id] || srs[i.id].due <= today(); });
     due.sort(function (a, b) {                              // يتقدّم ما يُرجَّح نسيانه
       var x = srs[a.id] || { due: '', lvl: 0 }, y = srs[b.id] || { due: '', lvl: 0 };
@@ -194,7 +197,7 @@
     return { html: h, next: cs.left[0] };
   }
   function renderHome() {
-    var t = today(), tw = todayWard(), fri = Rules.isFriday(t), ct = inCatch(t);
+    var t = today(), tw = todayWard(), ct = inCatch(t);
     var doneN = D.wards.filter(function (w) { return done(w.n); }).length;
     var missed = D.wards.filter(function (w) { return Rules.status(w, t, done(w.n)) === 'missed'; });
     var phrase = D.phrases.length ? D.phrases[Math.floor(dObj(t).getTime() / 864e5) % D.phrases.length] : '';
@@ -205,36 +208,42 @@
     h += '<section class="card today-card hero">';
     h += '<div class="hero-top"><b>السلام عليكم، ' + esc(ME.student.name) + '</b><span>' + esc(ar(ME.student.track)) + '، ' + dayName(t) + ' ' + dateTxt(t) + '</span><button class="hero-edit" type="button" data-act="profile">✏️ تعديل بياناتي</button></div>';
     var ch = ct ? catchHero() : null;
-    if (fri && !ct) h += '<p class="hero-note">اليوم يوم الاستدراك: كل ورد فاتك تنجزه اليوم يُحسب بعشر نقاط.</p>';
     if (ch) h += ch.html;
     else h += '<div class="hero-task"><span class="small">المطلوب منك اليوم</span>';
     if (ch) {}
-    else if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>'; }
-    else if (fri) h += '<h2>راجع كل ما حفظت</h2><p>لا ورد جديد يوم الجمعة.</p>';
+    else if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>' + (tw.end ? '<p class="hero-days">' + (t === tw.end ? '⏳ اليوم الثاني والأخير للورد، وبعده يُحسب بخمس نقاط.' : 'لك فيه يومان: اليوم و' + dayName(tw.end) + '، وإنجازه فيهما بعشر نقاط.') + '</p>' : ''); }
     else { var next = D.wards.find(function (w) { return w.date > t; }); h += '<h2>' + (next ? 'راجع ما حفظت' : 'أتممت أوراد الحزمة') + '</h2><p>' + (next ? (next.tba ? 'لا ورد جديد اليوم، ويُعلن جدول الأوراد القادمة قريبًا إن شاء الله.' : 'لا ورد جديد اليوم. الورد القادم ' + dayName(next.date) + ' ' + dateTxt(next.date) + '.') : 'راجع محفوظك استعدادًا للاختبار.') + '</p>'; }
     if (!ch) h += '</div>';
     if (phrase) h += '<blockquote class="hero-quote">' + esc(phrase) + '</blockquote>';
     if (ch && ch.next) h += '<div class="nav2"><a class="btn" href="#session-' + ch.next.n + '">ابدأ بالورد ' + ar(ch.next.n) + '</a><button class="btn done-btn" type="button" data-act="done" data-n="' + ch.next.n + '">✓ أنجزته</button></div>';
     else if (tw && !done(tw.n)) h += '<div class="nav2"><a class="btn" href="#session">ابدأ الحفظ الآن</a><button class="btn done-btn" type="button" data-act="done" data-n="' + tw.n + '">✓ تم الإنجاز</button></div>';
-    else if (tw) h += '<p class="done-line">✓ أنجزت ورد اليوم، ' + RATE[done(tw.n).rating] + '</p><div class="nav2"><a class="btn" href="#review">ابدأ المراجعة الآن</a><a class="btn hero-2" href="#session">افتح الورد</a></div>';
+    else if (tw) h += '<p class="done-line">✓ أنجزت ورد ' + (tw.end ? 'اليومين' : 'اليوم') + '، ' + RATE[done(tw.n).rating] + '</p><div class="nav2"><a class="btn" href="#review">ابدأ المراجعة الآن</a><a class="btn hero-2" href="#session">افتح الورد</a></div>';
     else h += '<a class="btn wide" href="#review">ابدأ المراجعة الآن</a>';
-    h += '<div class="progress"><div class="row small"><span>السير: ' + ar(doneN) + ' من ' + ar(D.wards.length) + ' وردًا</span><span>' + ar(totalPoints()) + ' نقطة</span></div><div class="bar"><span style="width:' + Math.round(100 * doneN / D.wards.length) + '%"></span></div></div>';
+    h += packProgress(doneN);
     if (stk > 1) h += '<span class="streak-chip">🔥 ' + ar(stk) + ' ' + daysWord(stk) + ' متتالية في الحفظ والمراجعة</span>';
     h += '</section>';
     h += testCard();
+    h += testReviewCard();
     if (missed.length) {
       h += '<section class="card' + (ct ? ' catch-list' : '') + '"><h2>' + (ct ? 'استدرك ما فاتك <span class="chip today">10 نقاط لكل ورد</span>' : 'أوراد فاتتك') + '</h2><ul class="sched">' + missed.map(function (w) {
-        return '<li><span class="d">' + dayName(w.date) + '<br>' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز الورد ' + ar(w.n) + '">✓</button></span></li>';
+        return '<li><span class="d">' + wDays(w) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز الورد ' + ar(w.n) + '">✓</button></span></li>';
       }).join('') + '</ul></section>';
     }
     h += renderRankCard();
     h += '<section class="card"><h2>جدول الحفظ</h2><ul class="sched">' + D.wards.map(function (w) {
-      var c = chapter(w.ch), isT = w.date === t;
-      return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + (w.tba ? 'يُعلن<br>قريبًا' : dayName(w.date) + '<br>' + dateTxt(w.date)) + '</span><span class="t">' +
+      var c = chapter(w.ch), isT = Rules.on(w, t);
+      return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + (w.tba ? 'يُعلن<br>قريبًا' : wDays(w)) + '</span><span class="t">' +
         (opened(w) ? '<a href="#session-' + w.n + '" style="color:inherit;text-decoration:none">' : '') + 'الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (opened(w) ? '</a>' : '') +
         '<small>' + esc(c.name) + '</small></span>' + statusChip(w) + '</li>';
-    }).join('') + '</ul><p class="muted small">اختبار الحزمة: ' + dayName(D.test_date) + ' ' + dateTxt(D.test_date) + '</p></section>';
+    }).join('') + '</ul><p class="muted small">اختبار كل أسبوع يُفتح السبت ويُغلق الأحد منتصف الليل. والاختبار الختامي للحزمة يُعلن موعده لاحقًا إن شاء الله.</p></section>';
     view.innerHTML = h;
+  }
+  /* شريط ختم الحزمة: كم ورد أُنجز، وكم بقي، ومتى الختم */
+  function packProgress(doneN) {
+    var all = D.wards.length, left = all - doneN, last = D.wards[all - 1], pct = Math.round(100 * doneN / all);
+    return '<div class="progress pack-prog"><div class="row small"><span><b>ختم الحزمة الأولى</b>: ' + ar(doneN) + ' من ' + ar(all) + ' وردًا</span><span>' + ar(totalPoints()) + ' نقطة</span></div>' +
+      '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + all + '" aria-valuenow="' + doneN + '" aria-label="ختم الحزمة الأولى"><span style="width:' + pct + '%"></span></div>' +
+      '<p class="small pack-left">' + (left > 0 ? 'بقي لك ' + ar(left) + ' ' + (left === 1 ? 'ورد' : left === 2 ? 'وردان' : left <= 10 ? 'أوراد' : 'وردًا') + '، وآخر أوراد الحزمة ' + dayName(Rules.end(last)) + ' ' + dateTxt(Rules.end(last)) + '.' : 'أتممت أوراد الحزمة الأولى كلها، ما شاء الله.') + '</p></div>';
   }
   function renderRankCard() {
     var r = ME.rank, tr = S.rankTrack;
@@ -520,9 +529,9 @@
   function renderReview() {
     if (S.fc) return renderCards();
     if (S.quiz) return renderQuiz();
-    var mem = memorizedItems(), fri = Rules.isFriday(today()), dt = deckToday();
+    var mem = memorizedItems(), fri = fullDay() && mem.length > 0, dt = deckToday();
     var h = '<div class="hello"><h1>المراجعة</h1><p class="muted">بطاقات تذكّر: ترى أول النص، فتسمّعه في نفسك، ثم تقلب البطاقة لترى الجواب وتقيّم نفسك.</p></div>';
-    h += '<section class="card fc-hero"><div class="fc-hero-txt"><span class="small">' + (fri ? 'مراجعة الجمعة الشاملة' : 'مراجعة اليوم') + '</span><b>' + (dt.length ? ar(dt.length) + ' ' + cardsWord(dt.length) : (mem.length ? 'لا بطاقات مستحقة' : 'لم تحفظ بعد')) + '</b>' +
+    h += '<section class="card fc-hero"><div class="fc-hero-txt"><span class="small">' + (fri ? 'المراجعة الشاملة' : 'مراجعة اليوم') + '</span><b>' + (dt.length ? ar(dt.length) + ' ' + cardsWord(dt.length) : (mem.length ? 'لا بطاقات مستحقة' : 'لم تحفظ بعد')) + '</b>' +
       '<span class="small">' + (dt.length ? (fri ? 'كل ما حفظت، بمؤقّت ومؤشر تقدّم.' : 'يبدأ الأضعف أولًا، ثم ما حان موعده.') : (mem.length ? 'أحسنت، عُد غدًا. ويمكنك التدرّب بالبطاقات أدناه.' : 'تبدأ مراجعتك بعد أن تُنجز أول ورد، وتستطيع التدرّب الآن ببطاقات الورد.')) + '</span></div>' +
       '<div class="fc-pile" aria-hidden="true"><i></i><i></i><i></i></div>' + (streak() ? '<span class="streak-chip">🔥 ' + ar(streak()) + ' ' + daysWord(streak()) + ' متتالية</span>' : '') +
       (dt.length ? '<button class="btn wide fc-go" type="button" data-act="fc-start" data-deck="today">ابدأ البطاقات</button>' : '') + '</section>';
@@ -558,7 +567,7 @@
   }
   function deckToday() {
     var cards = flat(memorizedItems());
-    if (Rules.isFriday(today())) return cards.sort(srsOrder);
+    if (fullDay()) return cards.sort(srsOrder);
     return cards.filter(function (c) { var r = rec(c.key); return !r || r.due <= today(); }).sort(srsOrder).slice(0, 12);
   }
   function deckWard(n) { return flat(wardItems(n)); }
@@ -592,11 +601,11 @@
   }
   function startCards(deck, n) {
     var list, title;
-    if (deck === 'today') { list = deckToday(); title = Rules.isFriday(today()) ? 'مراجعة الجمعة' : 'مراجعة اليوم'; }
+    if (deck === 'today') { list = deckToday(); title = fullDay() ? 'المراجعة الشاملة' : 'مراجعة اليوم'; }
     else if (deck === 'ward') { var w = n ? ward(n) : currentWard(); list = deckWard(w.n); title = 'بطاقات الورد ' + ar(w.n); }
     else { list = shuffle(flat(memorizedItems())).slice(0, 20); title = 'كل محفوظي'; }
     if (!list.length) return toast('لا بطاقات هنا بعد');
-    S.fc = { list: list.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: title, tally: [0, 0, 0], weak: [], t0: Date.now(), timer: deck === 'today' && Rules.isFriday(today()) };
+    S.fc = { list: list.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: title, tally: [0, 0, 0], weak: [], t0: Date.now(), timer: deck === 'today' && fullDay() };
     clearInterval(fcClock); if (S.fc.timer) fcClock = setInterval(function () { var el = $('#fcTime'); if (el && S.fc) el.textContent = elapsed(S.fc.t0); else if (!S.fc) clearInterval(fcClock); }, 1000);
     if (S.tab !== 'review') location.hash = '#review'; else render();
     window.scrollTo(0, 0);
@@ -895,7 +904,75 @@
   document.addEventListener('visibilitychange', function () { if (!S.test) return; if (document.hidden) { S.test.dirty = true; saveTest(); } else S.test.tick = Date.now(); });
 
   /* ---------- الإحصاءات ---------- */
+  /* ---------- مراجعة الاختبار بعد إغلاقه (طلب أمين ٢٩ نوفمبر) ----------
+     كل سؤال بإجابتك والإجابة الصحيحة، وزر يضيف ما أخطأت فيه إلى مراجعة اليوم */
+  function testsDone() {
+    return (D.tests || []).map(function (d) { return { def: d, st: testState(d.n) }; }).filter(function (x) { return x.st && x.st.state === 'done'; });
+  }
+  function reviewOpen(d) { return today() > (d.close || d.date); }
+  function testReviewCard() {   // في الرئيسية: آخر اختبار أُغلق خلال أسبوع ولم تُضَف أخطاؤه بعد
+    var x = testsDone().filter(function (x) { return reviewOpen(x.def) && today() <= addDays(x.def.close || x.def.date, 7) && !ls('trev' + x.def.n); }).slice(-1)[0];
+    if (!x) return '';
+    return '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">🔎</span><div><b>راجع ' + esc(x.def.title) + '</b><small>درجتك ' + ar(x.st.score) + ' من ' + ar(x.def.points) + '</small></div></div>' +
+      '<p class="muted small">انظر إجاباتك والإجابات الصحيحة، وأضف ما أخطأت فيه إلى مراجعتك.</p><a class="btn wide" href="#treview-' + x.def.n + '">راجع أخطائي</a></section>';
+  }
+  function testsStatsCard() {
+    var list = testsDone(); if (!list.length) return '';
+    return '<section class="card"><h2>اختباراتك</h2><ul class="sched">' + list.map(function (x) {
+      return '<li><span class="t">' + esc(x.def.title) + '<small>' + ar(x.st.right) + ' من ' + ar(x.st.total) + ' إجابة صحيحة</small></span><span class="chip ok">' + ar(x.st.score) + ' من ' + ar(x.def.points) + '</span>' +
+        (reviewOpen(x.def) ? '<a class="btn soft" href="#treview-' + x.def.n + '">راجعه</a>' : '<span class="muted small">مراجعته بعد إغلاقه</span>') + '</li>';
+    }).join('') + '</ul></section>';
+  }
+  function renderTReview() {
+    var n = S.trevN, d = testDef(n), R = S.trev && S.trev.n === n ? S.trev : null;
+    if (!d) { location.hash = '#stats'; return; }
+    if (!R) {
+      view.innerHTML = '<section class="card"><p class="muted">جارٍ تحميل مراجعة الاختبار…</p></section>';
+      Api.call('test.review', { n: n }).then(function (res) { S.trev = res; S.trevOnly = true; if (S.trevN === n) render(); })
+        .catch(function (err) { toast(err.message); location.hash = '#stats'; });
+      return;
+    }
+    var wrong = R.questions.filter(function (q) { return !q.ok; }), list = S.trevOnly && wrong.length ? wrong : R.questions;
+    var added = ls('trev' + n);
+    var h = '<div class="hello"><h1>مراجعة ' + esc(d.title) + '</h1><p class="muted">درجتك ' + ar(R.score) + ' من ' + ar(R.points) + '، وأصبت ' + ar(R.right) + ' من ' + ar(R.total) + '.</p></div>';
+    h += '<div class="seg" role="group" aria-label="عرض الأسئلة"><button type="button" data-act="trev-only" data-v="1" aria-pressed="' + !!S.trevOnly + '">أخطائي (' + ar(wrong.length) + ')</button><button type="button" data-act="trev-only" data-v="0" aria-pressed="' + !S.trevOnly + '">كل الأسئلة</button></div>';
+    if (!wrong.length) h += '<section class="card"><p>أجبت عن الأسئلة كلها إجابة صحيحة، ما شاء الله.</p></section>';
+    h += list.map(function (q) {
+      var k = R.questions.indexOf(q) + 1, x = '<section class="card item-card trev-q ' + (q.ok ? 'is-ok' : 'is-bad') + '"><p class="small muted">السؤال ' + ar(k) + ' <span class="chip ' + (q.ok ? 'ok' : 'miss') + '">' + (q.ok ? 'صحيح' : 'خطأ') + '</span></p><p class="quiz-q">' + esc(q.q) + '</p>';
+      if (q.intro) x += '<p class="muted small">' + esc(q.intro) + '</p>';
+      var sh = q.show ? fmt(q.show, 'full').replace('⁣', '<span class="blank" aria-label="كلمة ناقصة"></span>') : '';
+      if (sh) x += q.quran ? '<p class="quran">' + sh + '</p>' : '<div class="tx matn">' + sh + '</div>';
+      if (q.kind === 'order') {
+        x += '<p class="lbl">الترتيب الصحيح</p><ol class="ord-ans">' + q.a.map(function (pi) { return '<li><span class="' + (q.quran ? 'qopt' : '') + '">' + fmt(q.parts[pi], 'full') + '</span></li>'; }).join('') + '</ol>';
+        if (!q.ok) x += '<p class="lbl">ترتيبك</p><ol class="ord-ans mine">' + ((q.mine || []).length ? q.mine.map(function (pi) { return '<li><span>' + fmt(q.parts[pi], 'full') + '</span></li>'; }).join('') : '<li class="ord-empty">لم تُجب</li>') + '</ol>';
+      } else {
+        x += '<div class="opts trev-opts">' + q.opts.map(function (o, i) {
+          var c = i === q.a ? 'right' : i === q.mine ? 'wrong' : '';
+          return '<div class="trev-opt ' + c + (q.quran ? ' qopt' : '') + '">' + (c === 'right' ? '<b aria-hidden="true">✓</b>' : c === 'wrong' ? '<b aria-hidden="true">✗</b>' : '') + fmt(o, 'full') + (c === 'wrong' ? '<small>إجابتك</small>' : c === 'right' && q.mine === i ? '<small>إجابتك</small>' : '') + '</div>';
+        }).join('') + '</div>';
+        if (q.mine == null) x += '<p class="muted small">لم تُجب عن هذا السؤال.</p>';
+      }
+      return x + '</section>';
+    }).join('');
+    var addable = trevItems(R).length;
+    if (addable) h += '<div class="sbar go-bar"><button class="btn wide go-btn" type="button" data-act="trev-add"' + (added ? ' disabled' : '') + '>' + (added ? '✓ أُضيفت أخطاؤك إلى المراجعة' : 'أضف أخطائي إلى المراجعة (' + ar(addable) + ')') + '</button></div>';
+    h += '<a class="btn ghost wide" href="#stats">رجوع إلى الإحصاءات</a>';
+    view.innerHTML = h;
+  }
+  function trevItems(R) {   // عناصر الأسئلة الخاطئة، بلا تكرار، مما في المحتوى
+    var seen = {};
+    return R.questions.filter(function (q) { return !q.ok && q.item; }).map(function (q) { return q.item; })
+      .filter(function (id) { if (seen[id] || !D.items.some(function (i) { return i.id === id; })) return false; seen[id] = 1; return true; });
+  }
+  function trevAdd() {
+    var ids = trevItems(S.trev), t = today();
+    ids.forEach(function (id) { var r = srs[id] || { lvl: 0 }; r.lvl = 0; r.lap = (r.lap || 0) + 1; r.due = t; r.last = t; srs[id] = r; });
+    saveSrs(); ls('trev' + S.trev.n, 1);
+    toast('أُضيف ' + ar(ids.length) + ' ' + (ids.length === 1 ? 'عنصر' : ids.length === 2 ? 'عنصران' : ids.length <= 10 ? 'عناصر' : 'عنصرًا') + ' إلى مراجعة اليوم');
+    render();
+  }
   function renderStats() {
+    if (S.trevN) return renderTReview();
     var comps = D.wards.map(function (w) { return done(w.n); }).filter(Boolean);
     var onTime = comps.filter(function (c) { return c.points === 10; }).length;
     var h = '<div class="hello"><h1>الإحصاءات</h1><p class="muted">سيرك ونقاطك.</p></div>';
@@ -903,11 +980,12 @@
       '<div class="stat"><b>' + ar(totalPoints()) + '</b><span>مجموع نقاطك</span></div>' +
       '<div class="stat"><b>' + ar(ME.rank.me.pos) + '</b><span>موضعك في الترتيب</span></div>' +
       '<div class="stat"><b>' + ar(comps.length) + ' من ' + ar(D.wards.length) + '</b><span>الأوراد المنجزة</span></div>' +
-      '<div class="stat"><b>' + ar(onTime) + '</b><span>في وقتها</span></div>' +
+      '<div class="stat"><b>' + ar(onTime) + '</b><span>بعشر نقاط</span></div>' +
       '<div class="stat"><b>' + ar(memorizedItems().length) + '</b><span>العناصر المحفوظة</span></div>' +
       '<div class="stat"><b>🔥 ' + ar(streak()) + '</b><span>أيام متتالية</span></div>' +
       '<div class="stat"><b>' + ar(Object.keys(counts).reduce(function (a, k) { return a + counts[k]; }, 0)) + '</b><span>مجموع التكرار</span></div>' +
       '<div class="stat"><b>' + ar(Object.keys(srs).filter(function (k) { return k[0] !== '@' && srs[k].lvl >= 3; }).length) + '</b><span>عناصر ثبتت (أسبوع فأكثر)</span></div></div>';
+    h += testsStatsCard();
     h += '<section class="card"><h2>نقاط الأوراد</h2><ul class="sched">' + D.wards.filter(function (w) { return opened(w); }).map(function (w) {
       var d = done(w.n);
       return '<li><span class="d">' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (d ? '<small>تقييمك: ' + RATE[d.rating] + '</small>' : '') + '</span>' + statusChip(w) + '</li>';
@@ -935,7 +1013,9 @@
     else renderStats();
   }
   function route() {
-    var h = (location.hash || '#home').slice(1), m = h.match(/^session-(\d+)$/);
+    var h = (location.hash || '#home').slice(1), m = h.match(/^session-(\d+)$/), trv = h.match(/^treview-(\d+)$/);
+    S.trevN = trv ? +trv[1] : null;
+    if (trv) h = 'stats';
     if (h !== 'test' && S.test) { S.test.dirty = true; saveTest(); }
     document.body.classList.toggle('in-test', h === 'test');
     if (h === 'test') setTab('test');
@@ -1007,6 +1087,8 @@
       location.hash = '#home'; location.reload();
     }
     else if (a === 'profile') profileSheet();
+    else if (a === 'trev-only') { S.trevOnly = b.dataset.v === '1'; render(); }
+    else if (a === 'trev-add') trevAdd();
     else if (a === 'pf-track' || a === 'pf-gender') pfPick(b);
     else if (a === 'pf-save') {
       var pf = { name: ($('#pfName').value || '').trim(), track: pfVal('pf-track'), gender: pfVal('pf-gender') };

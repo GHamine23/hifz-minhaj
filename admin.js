@@ -9,6 +9,7 @@
   var DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
   function dObj(iso) { return new Date(iso + 'T12:00:00Z'); }
   function dateTxt(iso) { var d = dObj(iso); return DAYS[d.getUTCDay()] + ' ' + ar(d.getUTCDate()) + ' ' + MONTHS[d.getUTCMonth()]; }
+  function addDays(iso, n) { var d = dObj(iso); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function shortDate(iso) { var d = dObj(iso); return ar(d.getUTCDate()) + ' ' + MONTHS[d.getUTCMonth()]; }
   var RATE = { excellent: 'ممتاز', good: 'جيد', weak: 'يحتاج مراجعة' };
   var TRACKS = ['إثمار ١', 'إثمار ٢', 'إثمار ٣'];
@@ -41,6 +42,7 @@
     not_today: ['لم ينجز اليوم', 'عليه ورد اليوم ولم يسجّله بعد', function (st) { var w = wardToday(st); return !!w && !comp(st, w.n); }],
     laggards: ['المقصّرون', 'فاته ورد أو أكثر لم ينجزه حتى الآن', function (st) { return missedOf(st).length > 0; }],
     distinguished: ['المتميزون', 'أنجز كل أوراده في أيامها', function (st) { var b = wardsBefore(st); return b.length > 0 && b.every(function (w) { var c = comp(st, w.n); return c && c.p === 10; }); }],
+    inactive: ['غائبون', 'لم يفتح المنصة منذ ثلاثة أيام أو أكثر', function (st) { return !st.seen || String(st.seen).slice(0, 10) <= addDays(st.today, -3); }],
     no_test: ['لم يدخل الاختبار', 'الاختبار مفتوح ولم يبدأه', function (st) { var t = (A.tests || []).filter(function (x) { return st.today >= x.date && st.today <= (x.close || x.date); })[0]; return !!t && !(st.att || {})[t.n]; }]
   };
   function recipients() {
@@ -341,6 +343,33 @@
       '<button type="button" class="opt" data-act="tq-add-custom"><b>✍️ سؤال تكتبه أنت</b><span>اختيار من متعدد</span></button></div><button class="btn ghost" type="button" data-act="close">إلغاء</button>');
   }
 
+  /* ---------- نتائج الاختبار بالتفصيل (طلب أمين ٢٩ نوفمبر) ---------- */
+  function renderTStats() {
+    var ts = (A.tests || []).filter(function (t) { return t.date <= A.today; });
+    if (!ts.length) { view.innerHTML = '<section class="card"><p class="muted">لم يُفتح أي اختبار بعد.</p></section>'; return; }
+    var n = S.tsn || ts[ts.length - 1].n, d = ts.filter(function (t) { return t.n === n; })[0] || ts[ts.length - 1];
+    var h = '<div class="hello"><h1>نتائج الاختبار</h1><p class="muted">تُحسب عند فتح هذه الصفحة، وتتحدّث كل عشر دقائق.</p></div>';
+    h += '<div class="seg" role="group" aria-label="الاختبار">' + ts.map(function (t) { return '<button type="button" data-act="tsn" data-n="' + t.n + '" aria-pressed="' + (t.n === d.n) + '">' + esc(t.title) + '</button>'; }).join('') + '</div>';
+    var R = S.tstats && S.tstats.n === d.n ? S.tstats : null;
+    if (!R) {
+      view.innerHTML = h + '<p class="muted" style="text-align:center;padding-top:10vh">جارٍ حساب النتائج…</p>';
+      Api.call('admin.test.stats', { n: d.n }).then(function (res) { S.tstats = res; if (S.tab === 'tstats') renderTStats(); }).catch(function (err) { toast(err.message || 'تعذّر التحميل'); });
+      return;
+    }
+    h += '<div class="stat-grid"><div class="stat"><b>' + ar(R.submitted) + '</b><span>سلّم من ' + ar(R.registered) + ' مسجّلًا</span></div><div class="stat"><b>' + ar(R.avg) + '</b><span>المتوسط من ' + ar(d.points) + '</span></div>' +
+      '<div class="stat"><b>' + ar(R.median) + '</b><span>الوسيط</span></div><div class="stat"><b>' + ar(R.full) + '</b><span>الدرجة الكاملة</span></div>' +
+      '<div class="stat"><b>' + ar(R.minutes) + '</b><span>متوسط الدقائق المستعملة</span></div><div class="stat"><b>' + ar(R.missing.length) + '</b><span>لم يدخله</span></div></div>';
+    var step = d.points / 5, lbl = ['أقل من ' + ar(step), ar(step) + ' إلى ' + ar(2 * step - 1), ar(2 * step) + ' إلى ' + ar(3 * step - 1), ar(3 * step) + ' إلى ' + ar(4 * step - 1), ar(4 * step) + ' إلى ' + ar(d.points - 1), 'الدرجة الكاملة'];
+    h += '<section class="card"><h2>توزيع الدرجات</h2>' + R.bins.map(function (c, i) { return bar(lbl[i], c, R.submitted, ar(c) + ' طالبًا'); }).join('') + '</section>';
+    h += '<section class="card"><h2>حسب المسار والجنس</h2>' + R.groups.sort(function (a, b) { return a.g < b.g ? -1 : 1; }).map(function (g) { return bar(esc(ar(g.g)) + '، ' + ar(g.n) + ' طالبًا', g.avg, d.points, 'المتوسط ' + ar(g.avg) + ' من ' + ar(d.points)); }).join('') + '</section>';
+    h += '<section class="card"><h2>الأسئلة من الأصعب إلى الأسهل</h2><p class="muted small">نسبة من أجاب إجابة صحيحة، ومن ترك السؤال بلا إجابة.</p>' + R.questions.map(function (q, i) {
+      return bar(ar(i + 1) + '. ' + esc(q.q) + (q.show ? '<small class="muted"> ' + esc(q.show.replace(/⁣/g, '___')) + '</small>' : ''), q.ok, q.n, 'أصاب ' + ar(q.ok) + ' من ' + ar(q.n) + (q.skip ? '، وتركه ' + ar(q.skip) : ''));
+    }).join('') + '</section>';
+    var miss = R.missing.filter(function (m) { return (!S.track || m.track === S.track) && (!S.gender || m.gender === S.gender); });
+    h += '<section class="card"><h2>لم يدخل الاختبار (' + ar(R.missing.length) + ')</h2>' + filterBar('track', 'gender') +
+      '<details><summary>اعرض القائمة (' + ar(miss.length) + ')</summary><ul class="sched">' + miss.map(function (m) { return '<li><span class="t">' + esc(m.name) + '<small>' + esc(ar(m.track)) + '، ' + (m.gender === 'أنثى' ? 'طالبة' : 'طالب') + '</small></span></li>'; }).join('') + '</ul></details></section>';
+    view.innerHTML = h;
+  }
   function loadTests() {
     var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; });
     return pre.then(function () { return Api.call('admin.test'); }).then(function (res) { S.tests = res.tests; if (S.tab === 'test') renderTest(); })
@@ -355,6 +384,7 @@
     else if (S.tab === 'students') renderStudents();
     else if (S.tab === 'rates') renderRates();
     else if (S.tab === 'test') renderTest();
+    else if (S.tab === 'tstats') renderTStats();
     else renderMsg();
   }
   document.addEventListener('input', function (e) {
@@ -370,6 +400,7 @@
     var a = b.dataset.act;
     if (a === 'close') { closeSheet(); S.eq = null; }
     else if (a === 'f') { S[b.dataset.k] = b.dataset.v; render(); }
+    else if (a === 'tsn') { S.tsn = +b.dataset.n; render(); }
     else if (a === 'ward') { S.ward = +b.dataset.n; render(); }
     else if (a === 'student') studentSheet(b.dataset.id);
     else if (a === 'seg') { S.seg = b.dataset.k; render(); }

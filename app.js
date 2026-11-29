@@ -304,7 +304,7 @@
   S.focusPick = prefs.focus || 0; S.prefSet = !!prefs.set; S.autoAudio = prefs.auto !== false;
   function savePrefs() { ls('prefs', { mode: S.mode, level: S.level, sview: S.sview, focus: S.focusPick, set: S.prefSet, auto: S.autoAudio }); }
   /* صوت الورد: يبدأ عند دخول الحفظ ويتكرر، إن اختار الطالب ذلك */
-  function autoWardAudio(n) { var w = ward(n); if (S.autoAudio && w && w.audio && !(PL.key === 'w' + n && PL.a && !PL.a.paused)) setTimeout(function () { playRec(w.ch, false, n); }, 0); }
+  function autoWardAudio(n) { var w = ward(n); if (S.autoAudio && w && w.audio && !(String(PL.key).indexOf('w' + n) === 0 && PL.a && !PL.a.paused)) setTimeout(function () { playRec(w.ch, false, n); }, 0); }
   function wardTarget(items) { var v = targets[items[0].id] || 0; return items.every(function (i) { return (targets[i.id] || 0) === v; }) ? v : -1; }
   function renderSetup(n, w, c, items) {
     var lv = LEVELS.filter(function (l) { return l[0] === S.level; })[0], tg = wardTarget(items), pg = S.sview === 'page';
@@ -1010,7 +1010,17 @@
     S.tab = tab;
     document.querySelectorAll('.tabs a').forEach(function (a) { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   }
+  /* تصحيحات المحتوى من لوحة الإدارة (ME.fx من الخادم): تُطبَّق على نسخة من العناصر الأصلية، فتظهر فورًا */
+  function applyFx() {
+    var fx = ME && ME.fx; if (!D || !D.items || !fx || JSON.stringify(fx.items || {}) === applyFx.last) return;
+    applyFx.last = JSON.stringify(fx.items || {});
+    if (!D._base) D._base = D.items;
+    D.items = D._base.map(function (it) { var f = fx.items[it.id]; if (!f) return it; var o = Object.assign({}, it); Object.keys(f).forEach(function (k) { o[k] = f[k]; }); return o; });
+  }
+  /* حدود صوت الورد المصحَّحة: يُشغَّل من تسجيل الباب بين البداية والنهاية */
+  function audioFix(n) { var o = ME && ME.fx && ME.fx.audio && ME.fx.audio[String(n)], w = ward(n); return o && w && w.clip ? { src: 'audio/ch' + w.clip.ch + '.m4a', start: o.start, end: o.end } : null; }
   function render() {
+    applyFx();
     S.revealed = {};
     if (S.tab === 'home') renderHome();
     else if (S.tab === 'session') renderSession();
@@ -1181,7 +1191,8 @@
       if (!PL.drag) sk.value = d ? Math.round(1000 * v.currentTime / d) : 0;
       $('#plTime').innerHTML = '<span dir="ltr">' + mmss(v.currentTime) + '</span>' + (d ? ' من <span dir="ltr">' + mmss(d) + '</span>' : '');
     }
-    v.addEventListener('timeupdate', tick); v.addEventListener('loadedmetadata', tick);
+    v.addEventListener('timeupdate', function () { var r = PL.range; if (r && v.currentTime >= r.end) { v.currentTime = r.start; if (!PL.wn) v.pause(); } tick(); });
+    v.addEventListener('loadedmetadata', function () { var r = PL.range; if (r && (v.currentTime < r.start || v.currentTime > r.end)) v.currentTime = r.start; tick(); });
     v.addEventListener('play', plPaint); v.addEventListener('pause', plPaint); v.addEventListener('ended', plPaint);
     v.addEventListener('waiting', function () { box.classList.add('loading'); }); v.addEventListener('playing', function () { box.classList.remove('loading'); $('#plErr').hidden = true; });
     v.addEventListener('error', plFail);
@@ -1215,13 +1226,15 @@
     var c = chapter(chN), wa = wn && ward(wn) && ward(wn).audio; if (!hasRec(c) && !wa) return;
     if (!PL.a) plBuild();
     var box = $('#player'), v = PL.a, key = wa ? 'w' + wn : 'c' + chN;
-    if (PL.key !== key) { PL.key = key; PL.ch = chN; PL.wn = wa ? wn : 0; box.querySelector('.pl-video').innerHTML = ''; v.pause(); var src = wa || (c.video && c.video.audio); if (src) v.src = src; else v.removeAttribute('src'); $('#plErr').hidden = true; }
-    v.loop = !!PL.wn;
+    var af = wa ? audioFix(wn) : null;   // حدود مصحَّحة من الإدارة
+    if (af) key += ':' + af.start + '-' + af.end;
+    if (PL.key !== key) { PL.key = key; PL.ch = chN; PL.wn = wa ? wn : 0; PL.range = af; box.querySelector('.pl-video').innerHTML = ''; v.pause(); var src = af ? af.src : wa || (c.video && c.video.audio); if (src) v.src = src; else v.removeAttribute('src'); if (af) v.currentTime = af.start; $('#plErr').hidden = true; }
+    v.loop = !!PL.wn && !af;   // مع الحدود المصحَّحة يتكرر بإرجاعه إلى البداية (timeupdate)
     PL.watch = watch; box.hidden = false; plPaint();
     if (!PL.watch) { box.classList.add('loading'); v.play().catch(function () { box.classList.remove('loading'); }); }
     try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: 'التسجيل الصوتي: ' + c.title, artist: 'حفظ المنهاج', artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }); } catch (e) {}
   }
-  function plClose() { var v = PL.a; if (v) { v.pause(); v.removeAttribute('src'); v.load(); } $('#player .pl-video').innerHTML = ''; PL.ch = 0; PL.key = ''; PL.wn = 0; $('#player').hidden = true; }
+  function plClose() { var v = PL.a; if (v) { v.pause(); v.removeAttribute('src'); v.load(); } $('#player .pl-video').innerHTML = ''; PL.ch = 0; PL.key = ''; PL.wn = 0; PL.range = null; $('#player').hidden = true; }
 
   /* ---------- البدء ---------- */
   function gate(msg) {

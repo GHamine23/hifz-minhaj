@@ -75,3 +75,18 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:10
 .eq-row input[type=text]{flex:1}
 .eq-row input[type=radio]{width:22px;height:22px;accent-color:var(--ok)}
 .chip.gift{background:var(--accent-soft);color:var(--accent-ink)}
+
+/* ===== المحتوى ===== */
+.c-wards{margin-bottom:12px}
+.c-wards button{min-width:2.4em}
+.c-pages{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.c-pages button{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:4px;flex:0 0 auto;display:grid;gap:2px;font-size:.78rem}
+.c-pages img{width:96px;height:auto;border-radius:6px;display:block}
+.c-audio{display:grid;gap:8px;margin-top:8px}
+.c-audio audio{width:100%}
+.c-bounds{display:flex;gap:10px;flex-wrap:wrap}
+.c-bounds label{display:grid;gap:4px;font-size:.85rem;font-weight:700}
+.c-bounds input{width:7em;border:1.5px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--surface);direction:ltr;text-align:center}
+.c-item .c-f{margin:6px 0;line-height:1.9}
+.c-item .c-q{font-family:"KFGQPC HAFS Uthmanic Script","Scheherazade New",serif}
+.c-lbl{display:grid;gap:4px;font-weight:700;font-size:.88rem;margin-bottom:10px}

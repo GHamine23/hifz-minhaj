@@ -169,6 +169,16 @@ var Api = (function () {
           }) });
         }
         if (a === 'admin') return res(demoAdmin());
+        if (a.indexOf('admin.content') === 0) {   // تصحيح المحتوى في التجربة: في الجهاز فقط
+          var cf = store('hm.demofix') || { fixes: { items: {}, audio: {} }, log: [] };
+          if (a === 'admin.content.save') Object.keys(body.values || {}).forEach(function (f) {
+            var v = String(body.values[f] || '').trim(), o = String((body.old || {})[f] || '').trim(); if (v === o) return;
+            (cf.fixes.items[body.item] = cf.fixes.items[body.item] || {})[f] = v; cf.log.unshift({ ts: new Date().toISOString().slice(0, 16).replace('T', ' '), by: 'تجربة', item: body.item, field: f, old: o, 'new': v });
+          });
+          if (a === 'admin.content.audio') cf.fixes.audio[String(body.ward)] = { start: +body.start, end: +body.end };
+          store('hm.demofix', cf);
+          return res({ ok: true, fixes: cf.fixes, log: cf.log });
+        }
         if (a === 'admin.send') {
           var log = store('hm.demolog') || [];
           log.unshift({ ts: new Date().toISOString(), by: 'تجربة', segment: body.segment, track: body.track, gender: body.gender, count: body.expect, sent: body.expect, failed: 0, text: body.text });

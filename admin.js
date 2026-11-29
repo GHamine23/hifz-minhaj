@@ -370,8 +370,75 @@
       '<details><summary>اعرض القائمة (' + ar(miss.length) + ')</summary><ul class="sched">' + miss.map(function (m) { return '<li><span class="t">' + esc(m.name) + '<small>' + esc(ar(m.track)) + '، ' + (m.gender === 'أنثى' ? 'طالبة' : 'طالب') + '</small></span></li>'; }).join('') + '</ul></details></section>';
     view.innerHTML = h;
   }
+  /* ---------- المحتوى: مراجعة الأوراد وصوتها وتصحيحها (قرار أمين ٣٠ نوفمبر) ----------
+     التصحيحات في ورقة fixes بالجدول، وتظهر للطلاب فورًا. نص الآية لا يُعدَّل لأنه من ملف المصحف المعتمد. */
+  var FIELDS = { hadith: [['narrator', 'الراوي'], ['lead', 'ما قبل المتن'], ['matn', 'المتن'], ['source', 'المصدر']], note: [['text', 'نص الفائدة']], ayah: [['intro', 'المقدمة'], ['ref_text', 'المرجع']] };
+  function cItems(n) {
+    var fx = (A.fx && A.fx.items) || {};
+    return (window.HM_DATA._raw || window.HM_DATA.items || []).filter(function (i) { return i.ward === n; }).map(function (it) { var f = fx[it.id], o = Object.assign({}, it); if (f) Object.keys(f).forEach(function (k) { o[k] = f[k]; }); o._fixed = !!f; return o; });
+  }
+  function fixItems(items) { var fx = (A && A.fx && A.fx.items) || {}; return items.map(function (it) { var f = fx[it.id], o = Object.assign({}, it); if (f) Object.keys(f).forEach(function (k) { o[k] = f[k]; }); return o; }); }
+  function cWard(n) { return A.wards.filter(function (w) { return w.n === n; })[0]; }
+  function cBounds(w) { var o = A.fx && A.fx.audio && A.fx.audio[String(w.n)]; return o ? { ch: w.clip.ch, start: o.start, end: o.end, fixed: true } : w.clip; }
+  function itemLbl(it) { return it.type === 'hadith' ? 'الحديث ' + ar(it.no) : it.type === 'note' ? 'فائدة' : 'آية ' + esc(it.ref_text || ''); }
+  function renderContent() {
+    if (!window.HM_DATA) { view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ التحميل…</p>'; loadTests().then(function () { if (S.tab === 'content') renderContent(); }); return; }
+    var n = S.cw || (A.wards.filter(function (w) { return Rules.on(w, A.today); })[0] || A.wards[0]).n, w = cWard(n), its = cItems(n);
+    var h = '<div class="hello"><h1>المحتوى</h1><p class="muted">راجع كل ورد بجانب صفحته واسمع صوته، وصحّح ما فيه من خطأ. يظهر التصحيح للطلاب فورًا، ويُسجَّل باسمك.</p></div>';
+    h += '<div class="seg c-wards" role="group" aria-label="الورد">' + A.wards.map(function (x) { return '<button type="button" data-act="cw" data-n="' + x.n + '" aria-pressed="' + (x.n === n) + '">' + ar(x.n) + '</button>'; }).join('') + '</div>';
+    h += '<section class="card"><div class="row"><h2>الورد ' + ar(n) + '</h2><span class="muted small">ص ' + w.pages.map(ar).join(' و') + '، ' + dateTxt(w.date) + (w.end ? ' و' + dateTxt(w.end).split(' ')[0] : '') + '</span></div>';
+    h += '<div class="c-pages">' + w.pages.map(function (p) { return '<button type="button" data-act="cpage" data-p="' + p + '"><img src="pages/p' + String(p).padStart(3, '0') + '.png" alt="صفحة ' + ar(p) + '" loading="lazy"><span>ص ' + ar(p) + '</span></button>'; }).join('') + '</div>';
+    var ch = (A.chapters || []).filter(function (c) { return c.n === w.ch; })[0];
+    if (w.clip) {
+      var b = cBounds(w);
+      h += '<div class="c-audio"><p class="lbl">صوت الورد' + (b.fixed ? ' <span class="chip late">حدوده مصحَّحة</span>' : '') + '</p>' +
+        '<audio id="cAud" controls preload="none" src="' + (b.fixed ? 'audio/ch' + w.clip.ch + '.m4a#t=' + b.start + ',' + b.end : 'audio/w' + n + '.m4a') + '"></audio>' +
+        '<p class="muted small">مقطوع من تسجيل الباب. إن بدأ قبل أول الورد أو انتهى قبل آخره فاضبط الحدود بالثواني:</p>' +
+        '<div class="c-bounds"><label>البداية <input type="number" id="cS" step="0.1" min="0" value="' + b.start + '"></label><label>النهاية <input type="number" id="cE" step="0.1" min="0" value="' + b.end + '"></label></div>' +
+        '<div class="nav2"><button class="btn soft" type="button" data-act="c-hear" data-k="s">▶ اسمع البداية</button><button class="btn soft" type="button" data-act="c-hear" data-k="e">▶ اسمع النهاية</button></div>' +
+        '<button class="btn wide" type="button" data-act="c-bsave">احفظ حدود الصوت</button><audio id="cProbe" preload="none" src="audio/ch' + w.clip.ch + '.m4a"></audio></div>';
+    } else h += '<div class="c-audio"><p class="lbl">تسجيل الباب كاملًا</p><audio controls preload="none" src="audio/ch' + w.ch + '.m4a"></audio></div>';
+    h += '</section>';
+    h += its.map(function (it) {
+      var body = it.type === 'hadith' ? '<p class="c-f"><b>' + esc(it.narrator) + '</b></p><p class="c-f">' + (it.lead ? esc(it.lead) + ' ' : '') + esc(it.matn) + '</p><p class="c-f muted">' + esc(it.source) + '</p>'
+        : it.type === 'note' ? '<p class="c-f">' + esc(it.text) + '</p>' : '<p class="c-f muted">' + esc(it.intro) + '</p><p class="c-f c-q">' + esc(it.text) + '</p>';
+      return '<section class="card c-item"><div class="row"><b>' + itemLbl(it) + (it._fixed ? ' <span class="chip late">مصحَّح</span>' : '') + '</b><span class="muted small">ص ' + ar(it.page) + '</span></div>' + body +
+        '<button class="btn ghost" type="button" data-act="c-edit" data-id="' + esc(it.id) + '">✏️ عدّل</button></section>';
+    }).join('');
+    var lg = S.clog || [];
+    h += '<section class="card"><details><summary>سجل التصحيحات' + (lg.length ? ' (' + ar(lg.length) + ')' : '') + '</summary>' + (lg.length ? '<ul class="sched">' + lg.map(function (l, i) {
+      return '<li><span class="t">' + esc(l.item) + '، ' + esc(l.field) + '<small>' + esc(l.by) + '، ' + esc(l.ts) + '</small><small>قبل: ' + esc(String(l.old).slice(0, 80)) + '</small><small>بعد: ' + esc(String(l['new']).slice(0, 80)) + '</small></span><button class="btn ghost" type="button" data-act="c-undo" data-i="' + i + '">تراجع</button></li>';
+    }).join('') + '</ul>' : '<p class="muted small">لا تصحيحات بعد.</p>') + '</details></section>';
+    view.innerHTML = h;
+    if (!S.clog) Api.call('admin.content').then(function (res) { A.fx = res.fixes; S.clog = res.log; if (S.tab === 'content') renderContent(); }).catch(function () {});
+  }
+  function cFind(id) { var it = (window.HM_DATA._raw || window.HM_DATA.items || []).filter(function (i) { return i.id === id; })[0]; return it ? cItems(it.ward).filter(function (x) { return x.id === id; })[0] : null; }
+  function cEdit(id) {
+    var it = cFind(id); if (!it) return;
+    sheet('<h2>تصحيح ' + itemLbl(it) + '</h2>' + (it.type === 'ayah' ? '<p class="muted small">نص الآية من ملف المصحف المعتمد فلا يُعدَّل هنا. وإن رأيت فيه خطأ فأخبر صاحب المنصة.</p>' : '') +
+      FIELDS[it.type].map(function (f) { return '<label class="c-lbl">' + f[1] + '<textarea data-f="' + f[0] + '" rows="' + (f[0] === 'matn' || f[0] === 'text' ? 7 : 2) + '">' + esc(it[f[0]] || '') + '</textarea></label>'; }).join('') +
+      '<div class="stack"><button class="btn wide" type="button" data-act="c-save" data-id="' + esc(id) + '">احفظ التصحيح</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button></div>');
+  }
+  function cSave(id, b) {
+    var it = cFind(id), vals = {}, old = {};
+    document.querySelectorAll('#sheetBody textarea[data-f]').forEach(function (t) { vals[t.dataset.f] = t.value; old[t.dataset.f] = it[t.dataset.f] || ''; });
+    b.disabled = true;
+    Api.call('admin.content.save', { item: id, type: it.type, values: vals, old: old }).then(function (res) { A.fx = res.fixes; S.clog = res.log; closeSheet(); toast('حُفظ التصحيح، ويظهر للطلاب الآن'); renderContent(); })
+      .catch(function (err) { b.disabled = false; toast(err.message); });
+  }
+  function cHear(k) {
+    var a = $('#cProbe'), s = +$('#cS').value, e = +$('#cE').value, from = k === 's' ? s : Math.max(s, e - 8), to = k === 's' ? s + 8 : e;
+    var main = $('#cAud'); if (main) main.pause();
+    clearInterval(cHear.t);
+    function go() {
+      a.currentTime = from;
+      a.play().catch(function () {});
+      cHear.t = setInterval(function () { if (a.currentTime >= to) { a.pause(); clearInterval(cHear.t); } }, 150);
+    }
+    if (a.readyState >= 1) go(); else { a.addEventListener('loadedmetadata', go, { once: true }); a.load(); }
+  }
   function loadTests() {
-    var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; });
+    var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; d._raw = d.items; d.items = fixItems(d.items); });
     return pre.then(function () { return Api.call('admin.test'); }).then(function (res) { S.tests = res.tests; if (S.tab === 'test') renderTest(); })
       .catch(function (err) { toast(err.message || 'تعذّر التحميل'); });
   }
@@ -385,6 +452,7 @@
     else if (S.tab === 'rates') renderRates();
     else if (S.tab === 'test') renderTest();
     else if (S.tab === 'tstats') renderTStats();
+    else if (S.tab === 'content') renderContent();
     else renderMsg();
   }
   document.addEventListener('input', function (e) {
@@ -401,6 +469,22 @@
     if (a === 'close') { closeSheet(); S.eq = null; }
     else if (a === 'f') { S[b.dataset.k] = b.dataset.v; render(); }
     else if (a === 'tsn') { S.tsn = +b.dataset.n; render(); }
+    else if (a === 'cw') { S.cw = +b.dataset.n; render(); window.scrollTo(0, 0); }
+    else if (a === 'cpage') sheet('<img src="pages/p' + String(b.dataset.p).padStart(3, '0') + '.png" alt="صفحة ' + ar(b.dataset.p) + '" style="width:100%;height:auto;border-radius:12px"><button class="btn ghost wide" type="button" data-act="close">إغلاق</button>');
+    else if (a === 'c-edit') cEdit(b.dataset.id);
+    else if (a === 'c-save') cSave(b.dataset.id, b);
+    else if (a === 'c-hear') cHear(b.dataset.k);
+    else if (a === 'c-bsave') {
+      var cw = cWard(S.cw || (A.wards.filter(function (w) { return Rules.on(w, A.today); })[0] || A.wards[0]).n);
+      b.disabled = true;
+      Api.call('admin.content.audio', { ward: cw.n, start: +$('#cS').value, end: +$('#cE').value }).then(function (res) { A.fx = res.fixes; S.clog = res.log; toast('حُفظت حدود الصوت، وتعمل في المنصة الآن'); renderContent(); })
+        .catch(function (err) { b.disabled = false; toast(err.message); });
+    }
+    else if (a === 'c-undo') {
+      var l = S.clog[+b.dataset.i], it = cFind(l.item); if (!it) return;
+      var v = {}, o = {}; v[l.field] = l.old; o[l.field] = it[l.field] || '';
+      Api.call('admin.content.save', { item: l.item, type: it.type, values: v, old: o }).then(function (res) { A.fx = res.fixes; S.clog = res.log; toast('تراجعت عن التصحيح'); renderContent(); }).catch(function (err) { toast(err.message); });
+    }
     else if (a === 'ward') { S.ward = +b.dataset.n; render(); }
     else if (a === 'student') studentSheet(b.dataset.id);
     else if (a === 'seg') { S.seg = b.dataset.k; render(); }

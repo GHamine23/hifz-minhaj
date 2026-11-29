@@ -277,12 +277,14 @@
     if (!items.length) { view.innerHTML = '<section class="card"><h2>الورد ' + ar(n) + '</h2><p>نص هذا الورد قيد المراجعة، ويظهر هنا قريبًا بإذن الله.</p></section>'; return; }
     S.idx = Math.min(S.idx, items.length - 1);
     S.span = Math.max(1, Math.min(S.span || 1, 3, items.length - S.idx));
+    // الإعدادات الثابتة (طلب أمين ٢٩ نوفمبر): من اختار إعداداته مرة يدخل الحفظ مباشرة، وصوت الورد يعمل ويتكرر
+    if (!S.ready && S.prefSet && !S.forceSetup) { S.ready = true; autoWardAudio(n); }
     if (!S.ready) return renderSetup(n, w, c, items);
     var h = '';
     if (S.focus) h += '<div class="focusbar"><span>جلسة تركيز</span><span class="clock" id="clock">' + clockTxt() + '</span><button type="button" data-act="focus-stop">إنهاء</button></div>';
     var scopeName = { item: '', ward: 'الورد كاملًا', chapter: 'الباب كاملًا', book: 'المتن كاملًا' }[S.mode];
     h += '<div class="sess-top hide-in-focus"><div class="sess-title"><span class="crumb">' + esc(c.title) + '، ' + pagesTxt(w.pages) + '</span><h1>الورد ' + ar(n) + (scopeName ? '<small>، ' + scopeName + '</small>' : '') + '</h1></div>' +
-      '<div class="sess-acts">' + (hasRec(c) ? '<button class="tool-btn" type="button" data-act="rec" data-watch="0"><span aria-hidden="true">🎧</span>التسجيل</button>' : '') +
+      '<div class="sess-acts">' + (w.audio ? '<button class="tool-btn" type="button" data-act="rec" data-watch="0" data-w="' + n + '"><span aria-hidden="true">🎧</span>صوت الورد</button>' : hasRec(c) ? '<button class="tool-btn" type="button" data-act="rec" data-watch="0"><span aria-hidden="true">🎧</span>التسجيل</button>' : '') +
       '<button class="tool-btn" type="button" data-act="setup"><span aria-hidden="true">⚙</span>الأدوات</button></div></div>';
     h += '<div class="switch hide-in-focus" role="tablist" aria-label="طريقة العرض">' +
       '<button type="button" role="tab" data-act="sview" data-v="text" aria-selected="' + (S.sview !== 'page') + '">النص</button>' +
@@ -297,14 +299,17 @@
   }
   /* قبل الحفظ: الأدوات كلها ظاهرة، يختار الطالب ما يريد ثم يبدأ */
   var prefs = ls('prefs') || {};
-  if (prefs.mode) S.mode = prefs.mode; if (prefs.level) S.level = prefs.level; if (prefs.sview) S.sview = prefs.sview;
-  S.focusPick = prefs.focus || 0;
-  function savePrefs() { ls('prefs', { mode: S.mode, level: S.level, sview: S.sview, focus: S.focusPick }); }
+  if (prefs.mode) S.mode = prefs.mode; if (prefs.level) S.level = prefs.level;
+  S.sview = prefs.sview || 'page';                 // الأصل: صورة الورد كاملة من الكتاب
+  S.focusPick = prefs.focus || 0; S.prefSet = !!prefs.set; S.autoAudio = prefs.auto !== false;
+  function savePrefs() { ls('prefs', { mode: S.mode, level: S.level, sview: S.sview, focus: S.focusPick, set: S.prefSet, auto: S.autoAudio }); }
+  /* صوت الورد: يبدأ عند دخول الحفظ ويتكرر، إن اختار الطالب ذلك */
+  function autoWardAudio(n) { var w = ward(n); if (S.autoAudio && w && w.audio && !(PL.key === 'w' + n && PL.a && !PL.a.paused)) setTimeout(function () { playRec(w.ch, false, n); }, 0); }
   function wardTarget(items) { var v = targets[items[0].id] || 0; return items.every(function (i) { return (targets[i.id] || 0) === v; }) ? v : -1; }
   function renderSetup(n, w, c, items) {
     var lv = LEVELS.filter(function (l) { return l[0] === S.level; })[0], tg = wardTarget(items), pg = S.sview === 'page';
     var h = '<div class="sess-top"><div class="sess-title"><span class="crumb">' + esc(c.title) + '، ' + pagesTxt(w.pages) + '</span><h1>الورد ' + ar(n) + '</h1></div></div>';
-    h += '<section class="card setup"><div><h2>جهّز جلستك</h2><p class="muted small">اختر ما يناسبك ثم ابدأ، وتغيّره متى شئت من زر «الأدوات».</p></div>';
+    h += '<section class="card setup"><div><h2>' + (S.prefSet ? 'إعدادات الحفظ' : 'اختر إعدادات الحفظ مرة واحدة') + '</h2><p class="muted small">' + (S.prefSet ? 'غيّر ما شئت ثم احفظ، فتبقى إعداداتك الجديدة ثابتة.' : 'تبقى ثابتة كل مرة تدخل الحفظ، فتبدأ مباشرة. وتغيّرها متى شئت من زر «الأدوات».') + '</p></div>';
     h += '<div class="set-row"><p class="lbl">من أين تحفظ؟</p><div class="switch" role="tablist" aria-label="طريقة العرض">' +
       '<button type="button" role="tab" data-act="sview" data-v="text" aria-selected="' + !pg + '">النص مكتوبًا</button>' +
       '<button type="button" role="tab" data-act="sview" data-v="page" aria-selected="' + pg + '">صفحة الكتاب</button><i aria-hidden="true"></i></div></div>';
@@ -324,9 +329,10 @@
         }).join('') + '</div><p class="step-hint">يختفي كل شيء إلا ما تحفظه حتى ينتهي الوقت.</p></div>';
       }
     }
+    if (w.audio) h += '<div class="set-row"><p class="lbl">صوت الورد</p><div class="seg" role="group" aria-label="صوت الورد"><button type="button" data-act="auto-audio" data-v="1" aria-pressed="' + S.autoAudio + '">يعمل تلقائيًّا ويتكرر</button><button type="button" data-act="auto-audio" data-v="0" aria-pressed="' + !S.autoAudio + '">أشغّله بنفسي</button></div><p class="step-hint">تسمع ورد اليوم وحده مكرّرًا وأنت تنظر في صفحته، وتوقفه من الشريط في أعلى الصفحة.</p></div>';
     if (hasRec(c)) h += '<div class="set-row"><p class="lbl">التسجيل الصوتي للباب</p><div class="nav2"><button class="btn soft" type="button" data-act="rec" data-watch="0">🎧 استمع بالصوت</button><button class="btn soft" type="button" data-act="rec" data-watch="1">▶ شاهد المقطع</button></div><p class="step-hint">يبقى يعمل وأنت تحفظ، وتتحكم فيه من الشريط في أعلى الصفحة.</p></div>';
     h += '<button class="link-btn" type="button" data-act="fc-start" data-deck="ward" data-n="' + n + '">🃏 أو راجع بطاقات هذا الورد</button></section>';
-    h += '<div class="sbar go-bar"><button class="btn wide go-btn" type="button" data-act="setup-go">ابدأ الحفظ ←</button></div>';
+    h += '<div class="sbar go-bar"><button class="btn wide go-btn" type="button" data-act="setup-go">' + (S.prefSet ? 'احفظ الإعدادات وابدأ ←' : 'ثبّت إعداداتي وابدأ الحفظ ←') + '</button></div>';
     view.innerHTML = h;
   }
   var RATE = { excellent: 'ممتاز', good: 'جيد', weak: 'يحتاج مراجعة' };
@@ -1050,11 +1056,12 @@
       if (targets[id] && counts[id] === targets[id]) toast('بلغت هدفك في التكرار');
       var tb = $('.sbar .tap b'); if (tb) { tb.innerHTML = ar(counts[id]) + (targets[id] ? '<small> من ' + ar(targets[id]) + '</small>' : ''); b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     }
-    else if (a === 'setup') { if (S.focus) stopFocus(); S.ready = false; render(); window.scrollTo(0, 0); }
-    else if (a === 'setup-go') { S.ready = true; if (S.focusPick && S.mode === 'item' && S.sview !== 'page') startFocus(S.focusPick); else render(); window.scrollTo(0, 0); }
+    else if (a === 'setup') { if (S.focus) stopFocus(); S.ready = false; S.forceSetup = true; render(); window.scrollTo(0, 0); }
+    else if (a === 'auto-audio') { S.autoAudio = b.dataset.v === '1'; savePrefs(); render(); }
+    else if (a === 'setup-go') { var first = !S.forceSetup; S.forceSetup = false; S.prefSet = true; savePrefs(); S.ready = true; if (first) autoWardAudio(S.w); if (S.focusPick && S.mode === 'item' && S.sview !== 'page') startFocus(S.focusPick); else render(); window.scrollTo(0, 0); }
     else if (a === 'focus-pick') { S.focusPick = +b.dataset.m; savePrefs(); render(); }
     else if (a === 'tgt-all') { var tv = +b.dataset.v; items.forEach(function (x) { if (tv) targets[x.id] = tv; else delete targets[x.id]; }); ls('tgt', targets); render(); }
-    else if (a === 'rec') playRec(ward(S.w).ch, b.dataset.watch === '1');
+    else if (a === 'rec') playRec(ward(S.w).ch, b.dataset.watch === '1', b.dataset.w ? +b.dataset.w : 0);
     else if (a === 'pl-play') { if (PL.a.paused) PL.a.play().catch(plFail); else PL.a.pause(); }
     else if (a === 'pl-back') PL.a.currentTime = Math.max(0, PL.a.currentTime - 10);
     else if (a === 'pl-view') { PL.watch = !PL.watch; plPaint(); if (!PL.watch) PL.a.play().catch(function () {}); }
@@ -1156,7 +1163,7 @@
   /* ---------- التسجيل الصوتي للكتاب ----------
      الاستماع: ملف الصوت على موقعنا (درايف يمنع تشغيل ملفاته داخل المواقع)، ويبقى يعمل أثناء الحفظ.
      المشاهدة: مشغّل درايف نفسه داخل الصفحة. */
-  var PL = { ch: 0, watch: false, a: null, drag: false };
+  var PL = { ch: 0, watch: false, a: null, drag: false, key: '', wn: 0 };
   function mmss(x) { x = Math.max(0, Math.floor(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
   function hasRec(c) { return !!(c && c.video && (c.video.audio || c.video.embed)); }
   function plBuild() {
@@ -1201,18 +1208,20 @@
     var pb = box.querySelector('.pl-main'), on = !v.paused && !v.ended;
     pb.textContent = on ? '❚❚' : '▶'; pb.setAttribute('aria-label', on ? 'إيقاف مؤقت' : 'تشغيل');
     var vb = $('#plView'); vb.textContent = PL.watch ? '🎧 صوت فقط' : '▶ شاهد'; vb.hidden = !canListen;
-    $('#plTitle').textContent = (PL.watch ? 'مقطع ' : 'التسجيل الصوتي: ') + c.title;
+    $('#plTitle').textContent = PL.watch ? 'مقطع ' + c.title : PL.wn ? 'صوت الورد ' + ar(PL.wn) + ' 🔁' : 'التسجيل الصوتي: ' + c.title;
   }
-  function playRec(chN, watch) {
-    var c = chapter(chN); if (!hasRec(c)) return;
+  /* wn: رقم الورد لتشغيل صوته وحده مكرّرًا (من الجدول الجديد)، أو ٠ لتسجيل الباب كاملًا */
+  function playRec(chN, watch, wn) {
+    var c = chapter(chN), wa = wn && ward(wn) && ward(wn).audio; if (!hasRec(c) && !wa) return;
     if (!PL.a) plBuild();
-    var box = $('#player'), v = PL.a;
-    if (PL.ch !== chN) { PL.ch = chN; box.querySelector('.pl-video').innerHTML = ''; v.pause(); if (c.video.audio) v.src = c.video.audio; else v.removeAttribute('src'); $('#plErr').hidden = true; }
+    var box = $('#player'), v = PL.a, key = wa ? 'w' + wn : 'c' + chN;
+    if (PL.key !== key) { PL.key = key; PL.ch = chN; PL.wn = wa ? wn : 0; box.querySelector('.pl-video').innerHTML = ''; v.pause(); var src = wa || (c.video && c.video.audio); if (src) v.src = src; else v.removeAttribute('src'); $('#plErr').hidden = true; }
+    v.loop = !!PL.wn;
     PL.watch = watch; box.hidden = false; plPaint();
     if (!PL.watch) { box.classList.add('loading'); v.play().catch(function () { box.classList.remove('loading'); }); }
     try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: 'التسجيل الصوتي: ' + c.title, artist: 'حفظ المنهاج', artwork: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }); } catch (e) {}
   }
-  function plClose() { var v = PL.a; if (v) { v.pause(); v.removeAttribute('src'); v.load(); } $('#player .pl-video').innerHTML = ''; PL.ch = 0; $('#player').hidden = true; }
+  function plClose() { var v = PL.a; if (v) { v.pause(); v.removeAttribute('src'); v.load(); } $('#player .pl-video').innerHTML = ''; PL.ch = 0; PL.key = ''; PL.wn = 0; $('#player').hidden = true; }
 
   /* ---------- البدء ---------- */
   function gate(msg) {

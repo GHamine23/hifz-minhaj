@@ -257,6 +257,7 @@
       var editing = S.editing === t.n && t.questions;
       h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (editing ? 'تعديل' : t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
         '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى ' + dateTxt(d.close) + ' الساعة 12 منتصف الليل' : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
+      if (!editing) h += testCtlHTML(t);
       if (t.questions && !editing) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
         if (t.meta && t.meta.ts) h += '<p class="muted small">' + (t.meta.auto ? 'اعتمدته المنصة تلقائيًّا ' : 'اعتُمد ') + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض)' + (t.meta.versions > 1 ? '، وهذا تعديله رقم ' + ar(t.meta.versions - 1) : '') + '.</p>';
@@ -437,6 +438,30 @@
     }
     if (a.readyState >= 1) go(); else { a.addEventListener('loadedmetadata', go, { once: true }); a.load(); }
   }
+  /* مواعيد الاختبار وفتحه لطلاب بأعيانهم (طلب أمين ٣٠ نوفمبر) */
+  function stName(id) { var st = A.students.filter(function (x) { return String(x.id) === String(id); })[0]; return st ? st.name + '، ' + ar(st.track) : 'طالب ' + id; }
+  function testCtlHTML(t) {
+    var d = t.def, n = t.n, ex = t.ext || {}, keys = Object.keys(ex), open = A.today >= d.date && A.today <= (d.close || d.date);
+    var h = '<details class="t-ctl"' + (S.ctlOpen === n ? ' open' : '') + '><summary>⏱ مواعيد الاختبار وفتحه لطلاب بأعيانهم</summary>';
+    h += '<p class="small">الآن: ' + (open ? '<b class="ok-t">مفتوح</b>' : A.today < d.date ? 'لم يُفتح بعد' : '<b>مغلق</b>') + '، من ' + dateTxt(d.date) + ' إلى ' + dateTxt(d.close || d.date) + ' منتصف الليل بتوقيت كل طالب' + (t.custom ? ' (معدّل من الإدارة)' : '') + '.</p>';
+    h += '<div class="c-bounds"><label>يُفتح <input type="date" id="tD' + n + '" value="' + d.date + '"></label><label>يُغلق <input type="date" id="tC' + n + '" value="' + (d.close || d.date) + '"></label></div>';
+    h += '<div class="nav2"><button class="btn soft" type="button" data-act="tw-save" data-n="' + n + '">احفظ المواعيد</button>' + (open ? '<button class="btn ghost" type="button" data-act="tw-close" data-n="' + n + '">أغلقه الآن</button>' : '<button class="btn ghost" type="button" data-act="tw-open" data-n="' + n + '">افتحه من اليوم</button>') + '</div>';
+    if (t.custom) h += '<button class="link-btn" type="button" data-act="tw-reset" data-n="' + n + '">أعده إلى موعده في الجدول</button>';
+    h += '<p class="lbl" style="margin-top:12px">فتح خاص لطلاب بأعيانهم</p><p class="muted small">لمن فاته الاختبار بعذر: يُفتح له وحده بين اليومين، ومحاولة واحدة كغيره.</p>';
+    h += '<input type="search" class="t-q" id="tQ' + n + '" placeholder="ابحث باسم الطالب" value="' + esc(S.tq || '') + '">';
+    var q = (S.tq || '').trim();
+    if (q && S.ctlOpen === n) h += '<div class="t-pick">' + A.students.filter(function (st) { return st.name.indexOf(q) >= 0; }).slice(0, 12).map(function (st) {
+      var did = st.att && st.att[n]; return '<label><input type="checkbox" data-sid="' + esc(st.id) + '"' + (did ? ' disabled' : '') + '> ' + esc(st.name) + '<small> ' + esc(ar(st.track)) + (did ? '، دخله' : '') + '</small></label>';
+    }).join('') + '</div>';
+    h += '<div class="c-bounds"><label>من <input type="date" id="tF' + n + '" value="' + A.today + '"></label><label>إلى <input type="date" id="tT' + n + '" value="' + addDays(A.today, 1) + '"></label></div>';
+    h += '<button class="btn soft wide" type="button" data-act="tx-add" data-n="' + n + '">افتحه للمختارين</button>';
+    if (keys.length) h += '<ul class="sched">' + keys.map(function (k) { return '<li><span class="t">' + esc(stName(k)) + '<small>من ' + dateTxt(ex[k].from) + ' إلى ' + dateTxt(ex[k].to) + '</small></span><button class="btn ghost" type="button" data-act="tx-del" data-n="' + n + '" data-sid="' + esc(k) + '">إلغاء</button></li>'; }).join('') + '</ul>';
+    return h + '</details>';
+  }
+  function tCall(body, msg) {
+    S.ctlOpen = body.n;
+    Api.call(body.a, body).then(function (res) { S.tests = res.tests; S.tstats = null; toast(msg); renderTest(); }).catch(function (err) { toast(err.message); });
+  }
   function loadTests() {
     var pre = window.HM_DATA ? Promise.resolve() : fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (d) { window.HM_DATA = d; d._raw = d.items; d.items = fixItems(d.items); });
     return pre.then(function () { return Api.call('admin.test'); }).then(function (res) { S.tests = res.tests; if (S.tab === 'test') renderTest(); })
@@ -456,6 +481,7 @@
     else renderMsg();
   }
   document.addEventListener('input', function (e) {
+    if (/^tQ\d+$/.test(e.target.id)) { S.tq = e.target.value; S.ctlOpen = +e.target.id.slice(2); var pos = e.target.selectionStart; renderTest(); var el = $('#' + e.target.id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} } return; }
     if (e.target.id === 'q') { S.q = e.target.value.trim(); S.qFocus = true; renderStudents(); S.qFocus = false; }
     if (e.target.id === 'mtext') {
       S.text = e.target.value; $('#mcount').textContent = ar(S.text.length) + ' / 3500';
@@ -469,6 +495,16 @@
     if (a === 'close') { closeSheet(); S.eq = null; }
     else if (a === 'f') { S[b.dataset.k] = b.dataset.v; render(); }
     else if (a === 'tsn') { S.tsn = +b.dataset.n; render(); }
+    else if (a === 'tw-save') { var nn = +b.dataset.n; tCall({ a: 'admin.test.window', n: nn, date: $('#tD' + nn).value, close: $('#tC' + nn).value }, 'حُفظت مواعيد الاختبار'); }
+    else if (a === 'tw-close') { var nc = +b.dataset.n, dc = testOf(nc).def, y = addDays(A.today, -1); tCall({ a: 'admin.test.window', n: nc, date: dc.date < y ? dc.date : y, close: y }, 'أُغلق الاختبار'); }
+    else if (a === 'tw-open') { var no = +b.dataset.n, dn = testOf(no).def; tCall({ a: 'admin.test.window', n: no, date: A.today, close: (dn.close || dn.date) > A.today ? (dn.close || dn.date) : A.today }, 'فُتح الاختبار من اليوم'); }
+    else if (a === 'tw-reset') tCall({ a: 'admin.test.window', n: +b.dataset.n, reset: true }, 'عاد الاختبار إلى موعده');
+    else if (a === 'tx-add') {
+      var nx = +b.dataset.n, ids = [].map.call(document.querySelectorAll('.t-pick input:checked'), function (x) { return x.dataset.sid; });
+      if (!ids.length) { toast('اختر طالبًا من نتائج البحث'); return; }
+      tCall({ a: 'admin.test.ext', n: nx, students: ids, from: $('#tF' + nx).value, to: $('#tT' + nx).value }, 'فُتح الاختبار للمختارين');
+    }
+    else if (a === 'tx-del') tCall({ a: 'admin.test.ext', n: +b.dataset.n, students: [b.dataset.sid], remove: true }, 'أُلغي الفتح الخاص');
     else if (a === 'cw') { S.cw = +b.dataset.n; render(); window.scrollTo(0, 0); }
     else if (a === 'cpage') sheet('<img src="pages/p' + String(b.dataset.p).padStart(3, '0') + '.png" alt="صفحة ' + ar(b.dataset.p) + '" style="width:100%;height:auto;border-radius:12px"><button class="btn ghost wide" type="button" data-act="close">إغلاق</button>');
     else if (a === 'c-edit') cEdit(b.dataset.id);

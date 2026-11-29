@@ -160,12 +160,17 @@ var Api = (function () {
         }
         if (a === 'rank') return res({ ok: true, rank: rankOf(s, body.track) });
         if (a.indexOf('test.') === 0) { try { return res(demoTest(s, a, body)); } catch (e) { return rej(e); } }
-        if (a === 'admin.test' || a === 'admin.test.approve' || a === 'admin.test.withdraw') {
+        if (a === 'admin.test' || a === 'admin.test.approve' || a === 'admin.test.withdraw' || a === 'admin.test.window' || a === 'admin.test.ext') {
+          var dc = store('hm.democtl') || { win: {}, ext: {} };
+          if (a === 'admin.test.window') { if (body.reset) delete dc.win[body.n]; else dc.win[body.n] = { date: body.date, close: body.close }; }
+          if (a === 'admin.test.ext') { dc.ext[body.n] = dc.ext[body.n] || {}; (body.students || []).forEach(function (k) { if (body.remove) delete dc.ext[body.n][k]; else dc.ext[body.n][k] = { from: body.from, to: body.to }; }); }
+          store('hm.democtl', dc);
           if (a === 'admin.test.approve') store('hm.demotest' + body.n, body.questions);
           if (a === 'admin.test.withdraw') { try { localStorage.removeItem('hm.demotest' + body.n); } catch (e) {} }
           return res({ ok: true, tests: (window.HM_DATA.tests || []).map(function (t) {
             var q = store('hm.demotest' + t.n);
-            return { n: t.n, def: t, questions: q, meta: q ? { by: 'تجربة', ts: '' } : null, started: 0, submitted: 0, avg: 0 };
+            var w = dc.win[t.n], d = w ? Object.assign({}, t, w) : t;
+            return { n: t.n, def: d, questions: q, meta: q ? { by: 'تجربة', ts: '' } : null, started: 0, submitted: 0, avg: 0, ext: dc.ext[t.n] || {}, custom: !!w };
           }) });
         }
         if (a === 'admin') return res(demoAdmin());

@@ -90,3 +90,12 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:10
 .c-item .c-f{margin:6px 0;line-height:1.9}
 .c-item .c-q{font-family:"KFGQPC HAFS Uthmanic Script","Scheherazade New",serif}
 .c-lbl{display:grid;gap:4px;font-weight:700;font-size:.88rem;margin-bottom:10px}
+
+/* ===== مواعيد الاختبار والفتح الخاص ===== */
+.t-ctl{margin:10px 0;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--surface)}
+.t-ctl summary{font-weight:700;cursor:pointer}
+.t-ctl .ok-t{color:var(--ok)}
+.t-q{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--surface);margin:6px 0}
+.t-pick{display:grid;gap:6px;margin:6px 0 10px}
+.t-pick label{display:flex;gap:8px;align-items:center;font-size:.92rem}
+.t-pick small{color:var(--ink-2)}

@@ -1012,6 +1012,8 @@
   }
   /* تصحيحات المحتوى من لوحة الإدارة (ME.fx من الخادم): تُطبَّق على نسخة من العناصر الأصلية، فتظهر فورًا */
   function applyFx() {
+    // مواعيد الاختبار من الخادم (تغيّرها الإدارة، ومعها الفتح الخاص للطالب)
+    ((ME && ME.tests) || []).forEach(function (t) { var d = (D.tests || []).find(function (x) { return x.n === t.n; }); if (d && t.date) { d.date = t.date; d.close = t.close; } });
     var fx = ME && ME.fx; if (!D || !D.items || !fx || JSON.stringify(fx.items || {}) === applyFx.last) return;
     applyFx.last = JSON.stringify(fx.items || {});
     if (!D._base) D._base = D.items;

@@ -42,6 +42,10 @@
   function today() { return (ME && ME.today) || new Date().toISOString().slice(0, 10); }
   function ward(n) { return D.wards.find(function (w) { return w.n === n; }); }
   function chapter(n) { return D.chapters.find(function (c) { return c.n === n; }); }
+  /* اسم الورد عند الطالب: بابه وصفحاته (طلب أمين ٣٠ نوفمبر)، ورقمه ثانوي */
+  function wPages(w) { return w.pt || pagesTxt(w.pages); }
+  function wName(w) { return chapter(w.ch).title + '، ' + wPages(w); }
+  function wSmall(w) { return '<small>' + esc(chapter(w.ch).name) + ' (الورد ' + ar(w.n) + ')</small>'; }
   function wardItems(n) { return D.items.filter(function (i) { return i.ward === n; }); }
   function done(n) { return ME && ME.completions && ME.completions[n]; }
   function opened(w) { return w.date <= today(); }
@@ -211,11 +215,11 @@
     if (ch) h += ch.html;
     else h += '<div class="hero-task"><span class="small">المطلوب منك اليوم</span>';
     if (ch) {}
-    else if (tw) { c = chapter(tw.ch); h += '<h2>احفظ الورد ' + ar(tw.n) + '، ' + pagesTxt(tw.pages) + '</h2><p>' + esc(c.name) + '</p>' + (tw.end ? '<p class="hero-days">' + (t === tw.end ? '⏳ اليوم الثاني والأخير للورد، وبعده يُحسب بخمس نقاط.' : 'لك فيه يومان: اليوم و' + dayName(tw.end) + '، وإنجازه فيهما بعشر نقاط.') + '</p>' : ''); }
+    else if (tw) { c = chapter(tw.ch); h += '<h2>احفظ ' + wName(tw) + '</h2><p>' + esc(c.name) + '</p>' + (tw.end ? '<p class="hero-days">' + (t === tw.end ? '⏳ اليوم الثاني والأخير للورد، وبعده يُحسب بخمس نقاط.' : 'لك فيه يومان: اليوم و' + dayName(tw.end) + '، وإنجازه فيهما بعشر نقاط.') + '</p>' : ''); }
     else { var next = D.wards.find(function (w) { return w.date > t; }); h += '<h2>' + (next ? 'راجع ما حفظت' : 'أتممت أوراد الحزمة') + '</h2><p>' + (next ? (next.tba ? 'لا ورد جديد اليوم، ويُعلن جدول الأوراد القادمة قريبًا إن شاء الله.' : 'لا ورد جديد اليوم. الورد القادم ' + dayName(next.date) + ' ' + dateTxt(next.date) + '.') : 'راجع محفوظك استعدادًا للاختبار.') + '</p>'; }
     if (!ch) h += '</div>';
     if (phrase) h += '<blockquote class="hero-quote">' + esc(phrase) + '</blockquote>';
-    if (ch && ch.next) h += '<div class="nav2"><a class="btn" href="#session-' + ch.next.n + '">ابدأ بالورد ' + ar(ch.next.n) + '</a><button class="btn done-btn" type="button" data-act="done" data-n="' + ch.next.n + '">✓ أنجزته</button></div>';
+    if (ch && ch.next) h += '<div class="nav2"><a class="btn" href="#session-' + ch.next.n + '">ابدأ: ' + wName(ch.next) + '</a><button class="btn done-btn" type="button" data-act="done" data-n="' + ch.next.n + '">✓ أنجزته</button></div>';
     else if (tw && !done(tw.n)) h += '<div class="nav2"><a class="btn" href="#session">ابدأ الحفظ الآن</a><button class="btn done-btn" type="button" data-act="done" data-n="' + tw.n + '">✓ تم الإنجاز</button></div>';
     else if (tw) h += '<p class="done-line">✓ أنجزت ورد ' + (tw.end ? 'اليومين' : 'اليوم') + '، ' + RATE[done(tw.n).rating] + '</p><div class="nav2"><a class="btn" href="#review">ابدأ المراجعة الآن</a><a class="btn hero-2" href="#session">افتح الورد</a></div>';
     else h += '<a class="btn wide" href="#review">ابدأ المراجعة الآن</a>';
@@ -223,18 +227,18 @@
     if (stk > 1) h += '<span class="streak-chip">🔥 ' + ar(stk) + ' ' + daysWord(stk) + ' متتالية في الحفظ والمراجعة</span>';
     h += '</section>';
     h += testCard();
-    h += testReviewCard();
+    h += testReviewCard() + adminReviewCard();
     if (missed.length) {
       h += '<section class="card' + (ct ? ' catch-list' : '') + '"><h2>' + (ct ? 'استدرك ما فاتك <span class="chip today">10 نقاط لكل ورد</span>' : 'أوراد فاتتك') + '</h2><ul class="sched">' + missed.map(function (w) {
-        return '<li><span class="d">' + wDays(w) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز الورد ' + ar(w.n) + '">✓</button></span></li>';
+        return '<li><span class="d">' + wDays(w) + '</span><span class="t">' + wName(w) + wSmall(w) + '</span><span class="mini-acts"><a class="btn soft" href="#session-' + w.n + '">افتح</a><button class="btn done-btn" type="button" data-act="done" data-n="' + w.n + '" aria-label="تم إنجاز ' + wName(w) + '">✓</button></span></li>';
       }).join('') + '</ul></section>';
     }
     h += renderRankCard();
     h += '<section class="card"><h2>جدول الحفظ</h2><ul class="sched">' + D.wards.map(function (w) {
       var c = chapter(w.ch), isT = Rules.on(w, t);
       return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + (w.tba ? 'يُعلن<br>قريبًا' : wDays(w)) + '</span><span class="t">' +
-        (opened(w) ? '<a href="#session-' + w.n + '" style="color:inherit;text-decoration:none">' : '') + 'الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (opened(w) ? '</a>' : '') +
-        '<small>' + esc(c.name) + '</small></span>' + statusChip(w) + '</li>';
+        (opened(w) ? '<a href="#session-' + w.n + '" style="color:inherit;text-decoration:none">' : '') + wName(w) + (opened(w) ? '</a>' : '') +
+        wSmall(w) + '</span>' + statusChip(w) + '</li>';
     }).join('') + '</ul><p class="muted small">اختبار كل أسبوع يُفتح السبت ويُغلق الأحد منتصف الليل. والاختبار الختامي للحزمة يُعلن موعده لاحقًا إن شاء الله.</p></section>';
     view.innerHTML = h;
   }
@@ -273,8 +277,8 @@
     var n = S.w || (todayWard() && todayWard().n) || (D.wards.filter(opened).slice(-1)[0] || D.wards[0]).n;
     S.w = n;
     var w = ward(n), c = chapter(w.ch), items = wardItems(n);
-    if (!opened(w)) { view.innerHTML = '<section class="card"><h2>الورد ' + ar(n) + '</h2><p>يُفتح هذا الورد يوم ' + dayName(w.date) + ' ' + dateTxt(w.date) + '.</p><a class="btn" href="#home">الرئيسية</a></section>'; return; }
-    if (!items.length) { view.innerHTML = '<section class="card"><h2>الورد ' + ar(n) + '</h2><p>نص هذا الورد قيد المراجعة، ويظهر هنا قريبًا بإذن الله.</p></section>'; return; }
+    if (!opened(w)) { view.innerHTML = '<section class="card"><h2>' + wName(w) + '</h2><p>يُفتح هذا الورد يوم ' + dayName(w.date) + ' ' + dateTxt(w.date) + '.</p><a class="btn" href="#home">الرئيسية</a></section>'; return; }
+    if (!items.length) { view.innerHTML = '<section class="card"><h2>' + wName(w) + '</h2><p>نص هذا الورد قيد المراجعة، ويظهر هنا قريبًا بإذن الله.</p></section>'; return; }
     S.idx = Math.min(S.idx, items.length - 1);
     S.span = Math.max(1, Math.min(S.span || 1, 3, items.length - S.idx));
     // الإعدادات الثابتة (طلب أمين ٢٩ نوفمبر): من اختار إعداداته مرة يدخل الحفظ مباشرة، وصوت الورد يعمل ويتكرر
@@ -283,7 +287,7 @@
     var h = '';
     if (S.focus) h += '<div class="focusbar"><span>جلسة تركيز</span><span class="clock" id="clock">' + clockTxt() + '</span><button type="button" data-act="focus-stop">إنهاء</button></div>';
     var scopeName = { item: '', ward: 'الورد كاملًا', chapter: 'الباب كاملًا', book: 'المتن كاملًا' }[S.mode];
-    h += '<div class="sess-top hide-in-focus"><div class="sess-title"><span class="crumb">' + esc(c.title) + '، ' + pagesTxt(w.pages) + '</span><h1>الورد ' + ar(n) + (scopeName ? '<small>، ' + scopeName + '</small>' : '') + '</h1></div>' +
+    h += '<div class="sess-top hide-in-focus"><div class="sess-title"><span class="crumb">' + esc(c.name) + '، الورد ' + ar(n) + '</span><h1>' + wName(w) + (scopeName ? '<small>، ' + scopeName + '</small>' : '') + '</h1></div>' +
       '<div class="sess-acts">' + (w.audio ? '<button class="tool-btn" type="button" data-act="rec" data-watch="0" data-w="' + n + '"><span aria-hidden="true">🎧</span>صوت الورد</button>' : hasRec(c) ? '<button class="tool-btn" type="button" data-act="rec" data-watch="0"><span aria-hidden="true">🎧</span>التسجيل</button>' : '') +
       '<button class="tool-btn" type="button" data-act="setup"><span aria-hidden="true">⚙</span>الأدوات</button></div></div>';
     h += '<div class="switch hide-in-focus" role="tablist" aria-label="طريقة العرض">' +
@@ -308,7 +312,7 @@
   function wardTarget(items) { var v = targets[items[0].id] || 0; return items.every(function (i) { return (targets[i.id] || 0) === v; }) ? v : -1; }
   function renderSetup(n, w, c, items) {
     var lv = LEVELS.filter(function (l) { return l[0] === S.level; })[0], tg = wardTarget(items), pg = S.sview === 'page';
-    var h = '<div class="sess-top"><div class="sess-title"><span class="crumb">' + esc(c.title) + '، ' + pagesTxt(w.pages) + '</span><h1>الورد ' + ar(n) + '</h1></div></div>';
+    var h = '<div class="sess-top"><div class="sess-title"><span class="crumb">' + esc(c.name) + '، الورد ' + ar(n) + '</span><h1>' + wName(w) + '</h1></div></div>';
     h += '<section class="card setup"><div><h2>' + (S.prefSet ? 'إعدادات الحفظ' : 'اختر إعدادات الحفظ مرة واحدة') + '</h2><p class="muted small">' + (S.prefSet ? 'غيّر ما شئت ثم احفظ، فتبقى إعداداتك الجديدة ثابتة.' : 'تبقى ثابتة كل مرة تدخل الحفظ، فتبدأ مباشرة. وتغيّرها متى شئت من زر «الأدوات».') + '</p></div>';
     h += '<div class="set-row"><p class="lbl">من أين تحفظ؟</p><div class="switch" role="tablist" aria-label="طريقة العرض">' +
       '<button type="button" role="tab" data-act="sview" data-v="text" aria-selected="' + !pg + '">النص مكتوبًا</button>' +
@@ -461,7 +465,7 @@
   function doneFlow(n) {
     var w = ward(n), d = done(n);
     if (d) return rateSheet(n, true);
-    sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📖</span><h2>هل سمّعت الورد ' + ar(n) + '؟</h2><p class="muted">' + pagesTxt(w.pages) + '، ' + esc(chapter(w.ch).name) + '</p></div>' +
+    sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📖</span><h2>هل سمّعت ' + wName(w) + '؟</h2><p class="muted">' + esc(chapter(w.ch).name) + '</p></div>' +
       '<div class="stack"><button class="btn done-btn wide" type="button" data-act="done-yes" data-n="' + n + '">نعم، سمّعته</button><button class="btn ghost wide" type="button" data-act="close">ليس بعد</button></div>');
   }
   function rateSheet(n, edit) {
@@ -543,8 +547,8 @@
       (dt.length ? '<button class="btn wide fc-go" type="button" data-act="fc-start" data-deck="today">ابدأ البطاقات</button>' : '') + '</section>';
     var w = currentWard(), wc = w ? deckWard(w.n).length : 0;
     h += '<div class="decks">' +
-      deckTile('ward', '📖', w ? 'بطاقات الورد ' + ar(w.n) : 'بطاقات الورد', w ? ar(wc) + ' ' + cardsWord(wc) + '، للتدرّب أثناء الحفظ' : 'لا ورد مفتوح بعد', !w) +
-      deckTile('pick', '🗂️', 'اختر وردًا', 'بطاقات أي ورد فُتح', !D.wards.some(function (x) { return opened(x) && wardItems(x.n).length; })) +
+      deckTile('ward', '📖', w ? 'بطاقات ' + wName(w) : 'بطاقات الورد', w ? ar(wc) + ' ' + cardsWord(wc) + '، للتدرّب أثناء الحفظ' : 'لا ورد مفتوح بعد', !w) +
+      deckTile('pick', '🗂️', 'اختر ما تراجعه', 'بحسب الباب والصفحات', !D.wards.some(function (x) { return opened(x) && wardItems(x.n).length; })) +
       deckTile('all', '🔀', 'كل محفوظي', mem.length ? 'بطاقات عشوائية من كل ما حفظت' : 'بعد أول ورد تنجزه', !mem.length) +
       deckTile('quiz', '✍️', 'اختبار سريع', 'الراوي والمصدر والكلمة الناقصة', !mem.length) + '</div>';
     if (mem.length) h += '<section class="card flat"><div class="row"><span class="muted small">محفوظك حتى الآن</span><b class="num">' + ar(mem.length) + ' ' + (mem.length > 10 ? 'عنصرًا' : 'عناصر') + '</b></div></section>';
@@ -572,7 +576,8 @@
     return x.lvl - y.lvl || (y.lap || 0) - (x.lap || 0) || (x.due < y.due ? -1 : x.due > y.due ? 1 : 0) || a.ord - b.ord;
   }
   function deckToday() {
-    var cards = flat(memorizedItems());
+    // المحفوظ، ومعه ما أضافه الطالب من أخطاء اختباره (t) ولو لم يُنجز ورده
+    var cards = flat(D.items.filter(function (i) { return done(i.ward) || (srs[i.id] && srs[i.id].t); }));
     if (fullDay()) return cards.sort(srsOrder);
     return cards.filter(function (c) { var r = rec(c.key); return !r || r.due <= today(); }).sort(srsOrder).slice(0, 12);
   }
@@ -599,7 +604,7 @@
     return INT[Math.min(r.lvl + 1, INT.length - 1)];
   }
   function gradeCard(c, g) {
-    if (!done(c.it.ward)) return;                              // تدريب قبل إنجاز الورد: لا يغيّر مواعيد المراجعة
+    if (!done(c.it.ward) && !(srs[c.key] && srs[c.key].t)) return;                              // تدريب قبل إنجاز الورد: لا يغيّر مواعيد المراجعة
     var r = Object.assign({ lvl: 0 }, rec(c.key)), d = nextDays(c.key, g);
     if (g === 0) { r.lvl = 0; r.lap = (r.lap || 0) + 1; } else if (g === 2) r.lvl = Math.min(r.lvl + 1, INT.length - 1);
     r.due = dueBy(addDays(today(), d)); r.last = today();
@@ -608,7 +613,7 @@
   function startCards(deck, n) {
     var list, title;
     if (deck === 'today') { list = deckToday(); title = fullDay() ? 'المراجعة الشاملة' : 'مراجعة اليوم'; }
-    else if (deck === 'ward') { var w = n ? ward(n) : currentWard(); list = deckWard(w.n); title = 'بطاقات الورد ' + ar(w.n); }
+    else if (deck === 'ward') { var w = n ? ward(n) : currentWard(); list = deckWard(w.n); title = 'بطاقات ' + wName(w); }
     else { list = shuffle(flat(memorizedItems())).slice(0, 20); title = 'كل محفوظي'; }
     if (!list.length) return toast('لا بطاقات هنا بعد');
     S.fc = { list: list.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: title, tally: [0, 0, 0], weak: [], t0: Date.now(), timer: deck === 'today' && fullDay() };
@@ -916,6 +921,14 @@
     return (D.tests || []).map(function (d) { return { def: d, st: testState(d.n) }; }).filter(function (x) { return x.st && x.st.state === 'done'; });
   }
   function reviewOpen(d) { return today() > (d.close || d.date); }
+  /* المدير يعاين المراجعة كما تظهر للطالب، ولو لم يختبر */
+  function adminReviewCard() {
+    if (!ME.admin) return '';
+    var d = (D.tests || []).filter(function (t) { return reviewOpen(t); }).slice(-1)[0], st = d && testState(d.n);
+    if (!d || (st && st.state === 'done')) return '';
+    return '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">🔎</span><div><b>راجع ' + esc(d.title) + '</b><small>معاينة للإدارة بإجابات نموذجية، لا تظهر للطلاب</small></div></div>' +
+      '<p class="muted small">هكذا تظهر هذه البطاقة لمن اختبر: ينظر إجاباته والإجابات الصحيحة، ويضيف ما أخطأ فيه إلى مراجعته.</p><a class="btn wide" href="#treview-' + d.n + '">راجع أخطائي (معاينة)</a></section>';
+  }
   function testReviewCard() {   // في الرئيسية: آخر اختبار أُغلق خلال أسبوع ولم تُضَف أخطاؤه بعد
     var x = testsDone().filter(function (x) { return reviewOpen(x.def) && today() <= addDays(x.def.close || x.def.date, 7) && !ls('trev' + x.def.n); }).slice(-1)[0];
     if (!x) return '';
@@ -934,13 +947,14 @@
     if (!d) { location.hash = '#stats'; return; }
     if (!R) {
       view.innerHTML = '<section class="card"><p class="muted">جارٍ تحميل مراجعة الاختبار…</p></section>';
-      Api.call('test.review', { n: n }).then(function (res) { S.trev = res; S.trevOnly = true; if (S.trevN === n) render(); })
+      var tst = testState(n);
+      Api.call('test.review', { n: n, preview: !!(ME.admin && !(tst && tst.state === 'done')) }).then(function (res) { S.trev = res; S.trevOnly = true; if (S.trevN === n) render(); })
         .catch(function (err) { toast(err.message); location.hash = '#stats'; });
       return;
     }
     var wrong = R.questions.filter(function (q) { return !q.ok; }), list = S.trevOnly && wrong.length ? wrong : R.questions;
-    var added = ls('trev' + n);
-    var h = '<div class="hello"><h1>مراجعة ' + esc(d.title) + '</h1><p class="muted">درجتك ' + ar(R.score) + ' من ' + ar(R.points) + '، وأصبت ' + ar(R.right) + ' من ' + ar(R.total) + '.</p></div>';
+    var added = !R.preview && ls('trev' + n);
+    var h = (R.preview ? '<p class="demo-flag">معاينة للإدارة: الإجابات هنا نموذجية، وزر الإضافة لا يغيّر مراجعتك.</p>' : '') + '<div class="hello"><h1>مراجعة ' + esc(d.title) + '</h1><p class="muted">درجتك ' + ar(R.score) + ' من ' + ar(R.points) + '، وأصبت ' + ar(R.right) + ' من ' + ar(R.total) + '.</p></div>';
     h += '<div class="seg" role="group" aria-label="عرض الأسئلة"><button type="button" data-act="trev-only" data-v="1" aria-pressed="' + !!S.trevOnly + '">أخطائي (' + ar(wrong.length) + ')</button><button type="button" data-act="trev-only" data-v="0" aria-pressed="' + !S.trevOnly + '">كل الأسئلة</button></div>';
     if (!wrong.length) h += '<section class="card"><p>أجبت عن الأسئلة كلها إجابة صحيحة، ما شاء الله.</p></section>';
     h += list.map(function (q) {
@@ -971,8 +985,9 @@
       .filter(function (id) { if (seen[id] || !D.items.some(function (i) { return i.id === id; })) return false; seen[id] = 1; return true; });
   }
   function trevAdd() {
+    if (S.trev.preview) { toast('هذه معاينة، فلم يُضف شيء إلى مراجعتك'); return; }
     var ids = trevItems(S.trev), t = today();
-    ids.forEach(function (id) { var r = srs[id] || { lvl: 0 }; r.lvl = 0; r.lap = (r.lap || 0) + 1; r.due = t; r.last = t; srs[id] = r; });
+    ids.forEach(function (id) { var r = srs[id] || { lvl: 0 }; r.lvl = 0; r.lap = (r.lap || 0) + 1; r.due = t; r.last = t; r.t = 1; srs[id] = r; });
     saveSrs(); ls('trev' + S.trev.n, 1);
     toast('أُضيف ' + ar(ids.length) + ' ' + (ids.length === 1 ? 'عنصر' : ids.length === 2 ? 'عنصران' : ids.length <= 10 ? 'عناصر' : 'عنصرًا') + ' إلى مراجعة اليوم');
     render();
@@ -994,7 +1009,7 @@
     h += testsStatsCard();
     h += '<section class="card"><h2>نقاط الأوراد</h2><ul class="sched">' + D.wards.filter(function (w) { return opened(w); }).map(function (w) {
       var d = done(w.n);
-      return '<li><span class="d">' + dateTxt(w.date) + '</span><span class="t">الورد ' + ar(w.n) + '، ' + pagesTxt(w.pages) + (d ? '<small>تقييمك: ' + RATE[d.rating] + '</small>' : '') + '</span>' + statusChip(w) + '</li>';
+      return '<li><span class="d">' + dateTxt(w.date) + '</span><span class="t">' + wName(w) + (d ? '<small>تقييمك: ' + RATE[d.rating] + '</small>' : '') + '</span>' + statusChip(w) + '</li>';
     }).join('') + '</ul><p class="muted small">النقاط: الورد في يومه 10، والمتأخر 5، والاختبار الأسبوعي حتى 50.</p></section>';
     var tdone = ((ME && ME.tests) || []).filter(function (t) { return t.state === 'done'; });
     if (tdone.length) h += '<section class="card"><h2>الاختبارات</h2><ul class="sched">' + tdone.map(function (t) {
@@ -1013,7 +1028,7 @@
   /* تصحيحات المحتوى من لوحة الإدارة (ME.fx من الخادم): تُطبَّق على نسخة من العناصر الأصلية، فتظهر فورًا */
   function applyFx() {
     // مواعيد الاختبار من الخادم (تغيّرها الإدارة، ومعها الفتح الخاص للطالب)
-    ((ME && ME.tests) || []).forEach(function (t) { var d = (D.tests || []).find(function (x) { return x.n === t.n; }); if (d && t.date) { d.date = t.date; d.close = t.close; } });
+    ((ME && ME.tests) || []).forEach(function (t) { var d = (D.tests || []).find(function (x) { return x.n === t.n; }); if (d && t.date) d.date = t.date; if (d && t.close) d.close = t.close; });
     var fx = ME && ME.fx; if (!D || !D.items || !fx || JSON.stringify(fx.items || {}) === applyFx.last) return;
     applyFx.last = JSON.stringify(fx.items || {});
     if (!D._base) D._base = D.items;
@@ -1127,8 +1142,8 @@
     }
     else if (a === 'fc-start') {
       if (b.dataset.deck === 'pick') {
-        sheet('<h2>بطاقات أي ورد</h2><div class="stack">' + D.wards.filter(function (x) { return opened(x) && wardItems(x.n).length; }).map(function (x) {
-          return '<button class="btn soft wide" type="button" data-act="fc-start" data-deck="ward" data-n="' + x.n + '">الورد ' + ar(x.n) + '، ' + pagesTxt(x.pages) + (done(x.n) ? ' ✓' : '') + '</button>';
+        sheet('<h2>ماذا تراجع؟</h2><div class="stack">' + D.wards.filter(function (x) { return opened(x) && wardItems(x.n).length; }).map(function (x) {
+          return '<button class="btn soft wide" type="button" data-act="fc-start" data-deck="ward" data-n="' + x.n + '">' + wName(x) + (done(x.n) ? ' ✓' : '') + '</button>';
         }).join('') + '</div><button class="btn ghost" type="button" data-act="close">إلغاء</button>');
       } else { closeSheet(); startCards(b.dataset.deck, +b.dataset.n || S.w || 0); }
     }
@@ -1221,7 +1236,7 @@
     var pb = box.querySelector('.pl-main'), on = !v.paused && !v.ended;
     pb.textContent = on ? '❚❚' : '▶'; pb.setAttribute('aria-label', on ? 'إيقاف مؤقت' : 'تشغيل');
     var vb = $('#plView'); vb.textContent = PL.watch ? '🎧 صوت فقط' : '▶ شاهد'; vb.hidden = !canListen;
-    $('#plTitle').textContent = PL.watch ? 'مقطع ' + c.title : PL.wn ? 'صوت الورد ' + ar(PL.wn) + ' 🔁' : 'التسجيل الصوتي: ' + c.title;
+    $('#plTitle').textContent = PL.watch ? 'مقطع ' + c.title : PL.wn ? 'صوت: ' + wName(ward(PL.wn)) + ' 🔁' : 'التسجيل الصوتي: ' + c.title;
   }
   /* wn: رقم الورد لتشغيل صوته وحده مكرّرًا (من الجدول الجديد)، أو ٠ لتسجيل الباب كاملًا */
   function playRec(chN, watch, wn) {

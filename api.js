@@ -123,9 +123,17 @@ var Api = (function () {
       if (r.submitted) return { ok: true, state: 'done', right: r.right, total: r.total, score: r.score };
       return { ok: true, state: 'running', used: r.used || 0, limit: def.minutes * 60000, seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
     }
+    if (a === 'test.review') {
+      var pv = !!body.preview && qs.has('admin'), ans;
+      if (!pv && (!r || !r.submitted)) throw new Error('لم تسلّم هذا الاختبار، فلا مراجعة له.');
+      if (!pv && today <= (def.close || def.date)) throw new Error('تُفتح مراجعة الاختبار بعد إغلاقه.');
+      if (pv) { ans = {}; all.forEach(function (q, i) { ans[q.id] = q.kind === 'order' ? (i % 3 === 2 ? q.a.slice().reverse() : q.a) : (i % 3 === 2 ? (q.a + 1) % q.opts.length : q.a); }); } else ans = r.answers || {};
+      var rt = grade(all, ans);
+      return { ok: true, preview: pv, n: def.n, right: rt, total: all.length, score: Math.round(rt * def.points / all.length), points: def.points, questions: all.map(function (q) { return Object.assign({}, q, { mine: ans.hasOwnProperty(q.id) ? ans[q.id] : null, ok: grade([q], ans) === 1 }); }) };
+    }
     if (!r) throw new Error('لم تبدأ هذا الاختبار.');
     if (a === 'test.save') { if (!r.submitted) { r.answers = body.answers; r.used = Math.max(r.used || 0, body.used || 0); store('hm.demo', s); } return { ok: true }; }
-    if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { submitted: true, right: right, total: all.length, score: Math.round(right * def.points / all.length) }); store('hm.demo', s); }
+    if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { answers: body.answers || {}, submitted: true, right: right, total: all.length, score: Math.round(right * def.points / all.length) }); store('hm.demo', s); }
     var b = boot(s); b.result = { right: r.right, total: r.total, score: r.score }; return b;
   }
   function boot(s) {

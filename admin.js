@@ -386,6 +386,13 @@
     if (!window.HM_DATA) { view.innerHTML = '<p class="muted" style="text-align:center;padding-top:20vh">جارٍ التحميل…</p>'; loadTests().then(function () { if (S.tab === 'content') renderContent(); }); return; }
     var n = S.cw || (A.wards.filter(function (w) { return Rules.on(w, A.today); })[0] || A.wards[0]).n, w = cWard(n), its = cItems(n);
     var h = '<div class="hello"><h1>المحتوى</h1><p class="muted">راجع كل ورد بجانب صفحته واسمع صوته، وصحّح ما فيه من خطأ. يظهر التصحيح للطلاب فورًا، ويُسجَّل باسمك.</p></div>';
+    h += '<input type="search" class="t-q" id="cQ" placeholder="ابحث عن نص في المحتوى كله (بتشكيل أو بدونه)" value="' + esc(S.cq || '') + '" aria-label="بحث في نصوص المحتوى">';
+    if (cNorm(S.cq).length >= 2) {
+      var hits = cSearch(S.cq);
+      h += '<section class="card"><p class="lbl">' + (hits.length ? 'نتائج البحث: ' + ar(hits.length) : 'لا نتائج') + '</p><ul class="sched">' + hits.slice(0, 40).map(function (x) {
+        return '<li><span class="t">' + itemLbl(x.it) + '<small>ص ' + ar(x.it.page) + '، ' + esc(x.f) + '</small><small>' + esc(x.ctx) + '</small></span><span class="mini-acts"><button class="btn ghost" type="button" data-act="c-goto" data-n="' + x.it.ward + '" data-id="' + esc(x.it.id) + '">موضعه</button><button class="btn soft" type="button" data-act="c-edit" data-id="' + esc(x.it.id) + '">عدّل</button></span></li>';
+      }).join('') + '</ul>' + (hits.length > 40 ? '<p class="muted small">تظهر أول 40 نتيجة، فزد كلمات البحث.</p>' : '') + '</section>';
+    }
     h += '<div class="seg c-wards" role="group" aria-label="الورد">' + A.wards.map(function (x) { return '<button type="button" data-act="cw" data-n="' + x.n + '" aria-pressed="' + (x.n === n) + '">' + ar(x.n) + '</button>'; }).join('') + '</div>';
     h += '<section class="card"><div class="row"><h2>الورد ' + ar(n) + '</h2><span class="muted small">ص ' + w.pages.map(ar).join(' و') + '، ' + dateTxt(w.date) + (w.end ? ' و' + dateTxt(w.end).split(' ')[0] : '') + '</span></div>';
     h += '<div class="c-pages">' + w.pages.map(function (p) { return '<button type="button" data-act="cpage" data-p="' + p + '"><img src="pages/p' + String(p).padStart(3, '0') + '.png" alt="صفحة ' + ar(p) + '" loading="lazy"><span>ص ' + ar(p) + '</span></button>'; }).join('') + '</div>';
@@ -412,6 +419,20 @@
     }).join('') + '</ul>' : '<p class="muted small">لا تصحيحات بعد.</p>') + '</details></section>';
     view.innerHTML = h;
     if (!S.clog) Api.call('admin.content').then(function (res) { A.fx = res.fixes; S.clog = res.log; if (S.tab === 'content') renderContent(); }).catch(function () {});
+  }
+  /* البحث بلا تشكيل، ومع توحيد صور الألف والياء والتاء، فيُوجد النص كيفما كُتب */
+  function cNorm(s) { return String(s || '').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\u0621-\u064A0-9٠-٩ ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  var CF = { narrator: 'الراوي', lead: 'ما قبل المتن', matn: 'المتن', source: 'المصدر', text: 'النص', intro: 'المقدمة', ref_text: 'المرجع' };
+  function cSearch(q) {
+    var k = cNorm(q), out = [];
+    A.wards.forEach(function (w) { cItems(w.n).forEach(function (it) {
+      Object.keys(CF).some(function (f) {
+        if (!it[f]) return false;
+        var t = cNorm(it[f]), p = t.indexOf(k); if (p < 0) return false;
+        out.push({ it: it, f: CF[f], ctx: (p > 25 ? '… ' : '') + t.slice(Math.max(0, p - 25), p + k.length + 40) }); return true;
+      });
+    }); });
+    return out;
   }
   function cFind(id) { var it = (window.HM_DATA._raw || window.HM_DATA.items || []).filter(function (i) { return i.id === id; })[0]; return it ? cItems(it.ward).filter(function (x) { return x.id === id; })[0] : null; }
   function cEdit(id) {
@@ -481,6 +502,7 @@
     else renderMsg();
   }
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'cQ') { S.cq = e.target.value; var cp = e.target.selectionStart; renderContent(); var ce = $('#cQ'); if (ce) { ce.focus(); try { ce.setSelectionRange(cp, cp); } catch (x) {} } return; }
     if (/^tQ\d+$/.test(e.target.id)) { S.tq = e.target.value; S.ctlOpen = +e.target.id.slice(2); var pos = e.target.selectionStart; renderTest(); var el = $('#' + e.target.id); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (x) {} } return; }
     if (e.target.id === 'q') { S.q = e.target.value.trim(); S.qFocus = true; renderStudents(); S.qFocus = false; }
     if (e.target.id === 'mtext') {
@@ -508,6 +530,7 @@
     else if (a === 'cw') { S.cw = +b.dataset.n; render(); window.scrollTo(0, 0); }
     else if (a === 'cpage') sheet('<img src="pages/p' + String(b.dataset.p).padStart(3, '0') + '.png" alt="صفحة ' + ar(b.dataset.p) + '" style="width:100%;height:auto;border-radius:12px"><button class="btn ghost wide" type="button" data-act="close">إغلاق</button>');
     else if (a === 'c-edit') cEdit(b.dataset.id);
+    else if (a === 'c-goto') { S.cw = +b.dataset.n; S.cq = ''; render(); var tg = document.querySelector('.c-item [data-id="' + b.dataset.id + '"]'); if (tg) tg.closest('.c-item').scrollIntoView({ block: 'center' }); }
     else if (a === 'c-save') cSave(b.dataset.id, b);
     else if (a === 'c-hear') cHear(b.dataset.k);
     else if (a === 'c-bsave') {

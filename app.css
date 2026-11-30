@@ -512,3 +512,11 @@ body.in-test .test-sbar{bottom:0}
 .trev-opt.wrong{background:var(--miss-soft);border-color:var(--miss)}
 .trev-opt small{margin-inline-start:auto;font-size:.75rem;font-weight:700;color:var(--ink-2)}
 .ord-ans.mine li span{opacity:.85}
+
+/* بطاقة إضافة المنصة إلى شاشة الجوال */
+.app-card{display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:center}
+.app-card img{border-radius:12px}
+.app-t b{display:block}
+.app-t span{font-size:.9rem;opacity:.8}
+.app-b{grid-column:1/-1;display:flex;gap:10px}
+.app-b .btn{flex:1}

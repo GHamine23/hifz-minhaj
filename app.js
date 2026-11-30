@@ -227,6 +227,7 @@
     if (stk > 1) h += '<span class="streak-chip">🔥 ' + ar(stk) + ' ' + daysWord(stk) + ' متتالية في الحفظ والمراجعة</span>';
     h += '</section>';
     h += testCard();
+    h += appCard();
     h += testReviewCard() + adminReviewCard();
     if (missed.length) {
       h += '<section class="card' + (ct ? ' catch-list' : '') + '"><h2>' + (ct ? 'استدرك ما فاتك <span class="chip today">10 نقاط لكل ورد</span>' : 'أوراد فاتتك') + '</h2><ul class="sched">' + missed.map(function (w) {
@@ -241,6 +242,38 @@
         wSmall(w) + '</span>' + statusChip(w) + '</li>';
     }).join('') + '</ul><p class="muted small">اختبار كل أسبوع يُفتح السبت ويُغلق الأحد منتصف الليل. والاختبار الختامي للحزمة يُعلن موعده لاحقًا إن شاء الله.</p></section>';
     view.innerHTML = h;
+  }
+  /* ---------- أيقونة المنصة في شاشة الجوال (قرار أمين ٣٠ نوفمبر) ----------
+     داخل تيليجرام: ميزته الرسمية (Bot API 8.0). أندرويد يضيفها بتأكيد واحد، والآيفون يفتح صفحة تيليجرام للإضافة
+     (ويحتاج «Main Mini App» مفعّلًا في إعداد البوت، ME.app من الخادم). وفي متصفح يدعم التثبيت: نافذة التثبيت نفسها. */
+  var APP = { mode: '', ev: null };
+  function tgApp() { var w = window.Telegram && Telegram.WebApp; return w && w.initData ? w : null; }
+  function appCheck() {
+    if (Api.demo) { if (/[?&]app\b/.test(location.search)) APP.mode = 'tg'; return; }
+    var w = tgApp(); if (!w || APP.mode || !w.isVersionAtLeast || !w.isVersionAtLeast('8.0') || !w.checkHomeScreenStatus) return;
+    if (!/^(android|android_x|ios)$/.test(w.platform)) return;
+    if (w.platform === 'ios' && !(ME && ME.app)) return;
+    try {
+      w.checkHomeScreenStatus(function (st) {
+        if (st === 'unsupported' || st === 'added') return;
+        APP.mode = 'tg'; if (S.tab === 'home' && !ls('appOff')) render();
+      });
+      w.onEvent('homeScreenAdded', function () { appDone(); });
+    } catch (e) {}
+  }
+  function appDone() { APP.mode = ''; ls('appOff', 1); toast('صارت المنصة في شاشة جوالك'); if (S.tab === 'home') render(); }
+  window.addEventListener('beforeinstallprompt', function (e) { if (tgApp()) return; e.preventDefault(); APP.ev = e; APP.mode = 'pwa'; if (D && ME && S.tab === 'home' && !ls('appOff')) render(); });
+  window.addEventListener('appinstalled', function () { appDone(); });
+  function appAdd() {
+    if (APP.mode === 'pwa' && APP.ev) { APP.ev.prompt(); APP.ev = null; APP.mode = ''; return; }
+    var w = tgApp(); if (!w) return;
+    try { w.addToHomeScreen(); } catch (e) { toast('تعذّرت الإضافة من هذا الجهاز.'); }
+    if (w.platform === 'ios') { ls('appOff', 1); }   // الآيفون لا يخبرنا بالنتيجة
+  }
+  function appCard() {
+    if (!APP.mode || ls('appOff')) return '';
+    return '<section class="card app-card"><img src="icons/icon-192.png" alt="" width="52" height="52"><div class="app-t"><b>أضف المنصة إلى شاشة جوالك</b><span>تفتحها بلمسة واحدة كأي تطبيق.</span></div>' +
+      '<div class="app-b"><button class="btn" type="button" data-act="app-add">أضفها الآن</button><button class="btn ghost" type="button" data-act="app-off">لاحقًا</button></div></section>';
   }
   /* شريط ختم الحزمة: كم ورد أُنجز، وكم بقي، ومتى الختم */
   function packProgress(doneN) {
@@ -487,7 +520,8 @@
       '<div class="pf-row"><span class="lbl">المسار</span>' + chips('pf-track', ['إثمار ١', 'إثمار ٢', 'إثمار ٣'], st.track) + '</div>' +
       '<div class="pf-row"><span class="lbl">الجنس</span>' + chips('pf-gender', ['ذكر', 'أنثى'], st.gender, once) +
       '<p class="pf-note" id="pfNote">' + (once ? 'غيّرت الجنس من قبل، فلا يتغير إلا عن طريق إدارة المسابقة.' : 'الجنس يُغيَّر مرة واحدة فقط، لأنه يحدد قسمك في الترتيب.') + '</p></div></div>' +
-      '<div class="stack"><button class="btn wide" type="button" data-act="pf-save">حفظ</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button></div>' +
+      '<div class="stack"><button class="btn wide" type="button" data-act="pf-save">حفظ</button><button class="btn ghost wide" type="button" data-act="close">إلغاء</button>' +
+      (APP.mode ? '<button class="btn soft wide" type="button" data-act="app-add">أضف المنصة إلى شاشة جوالك</button>' : '') + '</div>' +
       '<p class="pf-note">إن ظهر لك اسم غيرك، فأنت تفتح رابط شخص آخر. اخرج واطلب رابطك من البوت بالأمر /link. وإن كنت داخل تيليجرام فالمنصة تعرفك بحساب تيليجرام المفتوح.</p>' +
       '<button class="link-btn danger wide" type="button" data-act="logout">لست هذا الطالب؟ اخرج من هذا الحساب</button>');
   }
@@ -1120,6 +1154,8 @@
       try { localStorage.removeItem('hm.token'); localStorage.removeItem('hm.boot'); } catch (e) {}
       location.hash = '#home'; location.reload();
     }
+    else if (a === 'app-add') { closeSheet(); appAdd(); }
+    else if (a === 'app-off') { ls('appOff', 1); toast('تجد الزر دائمًا في «تعديل بياناتي»'); render(); }
     else if (a === 'profile') profileSheet();
     else if (a === 'trev-only') { S.trevOnly = b.dataset.v === '1'; render(); }
     else if (a === 'trev-add') trevAdd();
@@ -1266,6 +1302,13 @@
     try { var u = Telegram.WebApp.initDataUnsafe.user; if (u && u.id) return 'tg' + u.id; } catch (e) {}
     var a = Api.Auth.get(); return a && a.token ? 'tk' + String(a.token).split('.')[0] : '';
   }
+  /* جهاز يدخله أكثر من طالب: بيانات الأول لا تبقى ولا تُرفع إلى حساب الثاني (sid رقم الطالب من الخادم) */
+  function mineOnly(sid) {
+    if (Api.demo || !sid) return;
+    var prev = ls('owner');
+    if (prev && prev !== sid) { srs = {}; counts = {}; targets = {}; ['srs', 'cnt', 'tgt'].forEach(function (k) { try { localStorage.removeItem('hm.' + k); } catch (e) {} }); }
+    if (prev !== sid) ls('owner', sid);
+  }
   function deviceDay() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function saveBoot() { try { ls('boot', { who: who(), me: ME }); } catch (e) {} }
   function start() {
@@ -1279,8 +1322,8 @@
     var pc = fetch('content.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (data) { window.HM_DATA = data; return data; });
     var pb = Api.demo ? pc.then(function () { return Api.call('boot'); }) : Api.call('boot');   // المحتوى والبيانات معًا لا واحدًا بعد واحد
     Promise.all([pc, pb]).then(function (res) {
-      D = res[0]; ls('content', D);
-      if (!wrote) { ME = res[1]; ME._at = Date.now(); saveBoot(); maybeHonor(); }
+      D = res[0]; ls('content', D); mineOnly(res[1].sid);
+      if (!wrote) { ME = res[1]; ME._at = Date.now(); saveBoot(); maybeHonor(); appCheck(); }
       if (ME.srs && !Object.keys(srs).length) { srs = ME.srs; ls('srs', srs); }
       if (!quick) route();
       else if (S.tab === 'home' || S.tab === 'stats' || (S.tab === 'session' && !S.ready) || (S.tab === 'test' && !S.test)) render();

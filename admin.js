@@ -256,7 +256,7 @@
       var d = t.def;
       var editing = S.editing === t.n && t.questions;
       h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (editing ? 'تعديل' : t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
-        '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى ' + dateTxt(d.close) + ' الساعة 12 منتصف الليل' : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
+        '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى الساعة 6 من فجر ' + dateTxt(addDays(d.close, 1)) : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
       if (!editing) h += testCtlHTML(t);
       if (t.questions && !editing) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
@@ -464,7 +464,7 @@
   function testCtlHTML(t) {
     var d = t.def, n = t.n, ex = t.ext || {}, keys = Object.keys(ex), open = A.today >= d.date && A.today <= (d.close || d.date);
     var h = '<details class="t-ctl"' + (S.ctlOpen === n ? ' open' : '') + '><summary>⏱ مواعيد الاختبار وفتحه لطلاب بأعيانهم</summary>';
-    h += '<p class="small">الآن: ' + (open ? '<b class="ok-t">مفتوح</b>' : A.today < d.date ? 'لم يُفتح بعد' : '<b>مغلق</b>') + '، من ' + dateTxt(d.date) + ' إلى ' + dateTxt(d.close || d.date) + ' منتصف الليل بتوقيت كل طالب' + (t.custom ? ' (معدّل من الإدارة)' : '') + '.</p>';
+    h += '<p class="small">الآن: ' + (open ? '<b class="ok-t">مفتوح</b>' : A.today < d.date ? 'لم يُفتح بعد' : '<b>مغلق</b>') + '، من ' + dateTxt(d.date) + ' إلى الساعة 6 من فجر ' + dateTxt(addDays(d.close || d.date, 1)) + ' بتوقيت كل طالب' + (t.custom ? ' (معدّل من الإدارة)' : '') + '.</p>';
     h += '<div class="c-bounds"><label>يُفتح <input type="date" id="tD' + n + '" value="' + d.date + '"></label><label>يُغلق <input type="date" id="tC' + n + '" value="' + (d.close || d.date) + '"></label></div>';
     h += '<div class="nav2"><button class="btn soft" type="button" data-act="tw-save" data-n="' + n + '">احفظ المواعيد</button>' + (open ? '<button class="btn ghost" type="button" data-act="tw-close" data-n="' + n + '">أغلقه الآن</button>' : '<button class="btn ghost" type="button" data-act="tw-open" data-n="' + n + '">افتحه من اليوم</button>') + '</div>';
     if (t.custom) h += '<button class="link-btn" type="button" data-act="tw-reset" data-n="' + n + '">أعده إلى موعده في الجدول</button>';
@@ -606,7 +606,7 @@
     }
     else if (a === 'tq-approve-ask') {
       var tt = testOf(+b.dataset.n);
-      sheet('<h2>اعتماد ' + esc(tt.def.title) + '</h2><p>يُفتح للطلاب ' + dateTxt(tt.def.date) + (tt.def.open ? ' ' + openTxt(tt.def.open) : '') + (tt.def.close ? '، ويُغلق ' + dateTxt(tt.def.close) + ' الساعة 12 منتصف الليل' : '') + '، ويرونه في الصفحة الرئيسية للمنصة.</p><p class="muted small">ويمكنك سحب الاعتماد وتعديل الأسئلة ما لم يبدأه أحد.</p>' +
+      sheet('<h2>اعتماد ' + esc(tt.def.title) + '</h2><p>يُفتح للطلاب ' + dateTxt(tt.def.date) + (tt.def.open ? ' ' + openTxt(tt.def.open) : '') + (tt.def.close ? '، ويُغلق الساعة 6 من فجر ' + dateTxt(addDays(tt.def.close, 1)) : '') + '، ويرونه في الصفحة الرئيسية للمنصة.</p><p class="muted small">ويمكنك سحب الاعتماد وتعديل الأسئلة ما لم يبدأه أحد.</p>' +
         '<div class="nav2"><button class="btn ghost" type="button" data-act="close">رجوع</button><button class="btn" type="button" data-act="tq-approve" data-n="' + tt.n + '">اعتمد</button></div>');
     }
     else if (a === 'tq-approve' || a === 'tq-withdraw') {

@@ -40,6 +40,9 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
 
   function today() { return (ME && ME.today) || new Date().toISOString().slice(0, 10); }
+  /* يوم الإغلاق: الاختبار يُغلق الساعة 6 من فجر ما بعد آخر أيامه، فما قبل السادسة يُعدّ من أمس (الخادم يرسله) */
+  function cday() { return (ME && ME.cday) || today(); }
+  function closeTxt(last) { return 'الساعة 6 من فجر ' + dayName(addDays(last, 1)); }
   function ward(n) { return D.wards.find(function (w) { return w.n === n; }); }
   function chapter(n) { return D.chapters.find(function (c) { return c.n === n; }); }
   /* اسم الورد عند الطالب: بابه وصفحاته (طلب أمين ٣٠ نوفمبر)، ورقمه ثانوي */
@@ -240,7 +243,7 @@
       return '<li class="' + (isT ? 'is-today' : '') + '"><span class="d">' + (w.tba ? 'يُعلن<br>قريبًا' : wDays(w)) + '</span><span class="t">' +
         (opened(w) ? '<a href="#session-' + w.n + '" style="color:inherit;text-decoration:none">' : '') + wName(w) + (opened(w) ? '</a>' : '') +
         wSmall(w) + '</span>' + statusChip(w) + '</li>';
-    }).join('') + '</ul><p class="muted small">اختبار كل أسبوع يُفتح السبت ويُغلق الأحد منتصف الليل. والاختبار الختامي للحزمة يُعلن موعده لاحقًا إن شاء الله.</p></section>';
+    }).join('') + '</ul><p class="muted small">اختبار كل أسبوع يُفتح السبت ويُغلق الساعة 6 من فجر الاثنين. والاختبار الختامي للحزمة يُعلن موعده لاحقًا إن شاء الله.</p></section>';
     view.innerHTML = h;
   }
   /* ---------- أيقونة المنصة في شاشة الجوال (قرار أمين ٣٠ نوفمبر) ----------
@@ -819,7 +822,7 @@
   function testDef(n) { return (D.tests || []).find(function (t) { return t.n === n; }); }
   function testState(n) { return ((ME && ME.tests) || []).find(function (t) { return t.n === n; }); }
   function testToday() {
-    var t = (D.tests || []).find(function (x) { return today() >= x.date && today() <= (x.close || x.date); });
+    var t = (D.tests || []).find(function (x) { return today() >= x.date && cday() <= (x.close || x.date); });
     return t ? { def: t, st: testState(t.n) || { state: 'open' } } : null;
   }
   function openTxt(hhmm) { var h = +String(hhmm).split(':')[0], m = String(hhmm).split(':')[1]; return 'الساعة ' + ((h % 12) || 12) + (m !== '00' ? ':' + m : '') + (h >= 12 ? ' مساءً' : ' صباحًا'); }
@@ -834,14 +837,14 @@
       clearTimeout(testCard.t); testCard.t = setTimeout(function () { if (S.tab === 'home') render(); }, Math.min(6 * 3600000, (ME._at || 0) + st.wait - Date.now() + 1000));
     }
     else if (!st.approved) h += '<p class="muted">يُنشر الاختبار هنا اليوم بعد قليل، إن شاء الله.</p>';
-    else h += '<ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li>' + (d.close ? '<li>مفتوح حتى ' + dayName(d.close) + ' الساعة 12 منتصف الليل</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
+    else h += '<ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li>' + (d.close ? '<li>مفتوح حتى ' + closeTxt(d.close) + '</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
     return h + '</section>';
   }
   function testIntro(n) {
     var d = testDef(n), cnt = (testState(n) || {}).count || d.count;
     sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📝</span><h2>' + esc(d.title) + '</h2></div><ul class="tc-rules">' +
       '<li>' + ar(cnt) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
-      '<li>المدة ' + ar(d.minutes) + ' دقيقة.</li>' + (d.close ? '<li>يُغلق الاختبار ' + dayName(d.close) + ' الساعة 12 منتصف الليل.</li>' : '') +
+      '<li>المدة ' + ar(d.minutes) + ' دقيقة.</li>' + (d.close ? '<li>يُغلق الاختبار ' + closeTxt(d.close) + '.</li>' : '') +
       '<li>محاولة واحدة فقط، ويُسلَّم الاختبار تلقائيًّا إذا انتهى الوقت.</li>' +
       '<li>تتنقل بين الأسئلة وتغيّر إجابتك متى شئت قبل التسليم.</li></ul>' +
       '<p class="muted small">اختبر نفسك بلا كتاب ولا مساعدة، فالأمانة قبل النقاط.</p>' +
@@ -954,7 +957,7 @@
   function testsDone() {
     return (D.tests || []).map(function (d) { return { def: d, st: testState(d.n) }; }).filter(function (x) { return x.st && x.st.state === 'done'; });
   }
-  function reviewOpen(d) { return today() > (d.close || d.date); }
+  function reviewOpen(d) { return cday() > (d.close || d.date); }
   /* المدير يعاين المراجعة كما تظهر للطالب، ولو لم يختبر */
   function adminReviewCard() {
     if (!ME.admin) return '';

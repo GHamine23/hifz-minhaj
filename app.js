@@ -821,30 +821,36 @@
      ويُسلَّم الاختبار تلقائيًّا إذا انتهى وقته. */
   function testDef(n) { return (D.tests || []).find(function (t) { return t.n === n; }); }
   function testState(n) { return ((ME && ME.tests) || []).find(function (t) { return t.n === n; }); }
-  function testToday() {
-    var t = (D.tests || []).find(function (x) { return today() >= x.date && cday() <= (x.close || x.date); });
-    return t ? { def: t, st: testState(t.n) || { state: 'open' } } : null;
+  /* الاختبارات المتاحة الآن: اختبار الأسبوع في نافذته، والفائت المفتوح من جديد معه بدرجة أقل (قرار أمين ٩ ديسمبر) */
+  function testsNow() {
+    return (D.tests || []).map(function (t) { return { def: t, st: testState(t.n) || { state: 'open' } }; }).filter(function (x) {
+      return (today() >= x.def.date && cday() <= (x.def.close || x.def.date)) || (x.st.late && (x.st.state === 'open' || x.st.state === 'running'));
+    }).sort(function (a, b) { return (a.st.late ? 1 : 0) - (b.st.late ? 1 : 0) || a.def.n - b.def.n; });
   }
+  function testToday() { var l = testsNow(); return l.filter(function (x) { return x.def.n === S.testN; })[0] || l[0] || null; }
+  function lateTxt(d, st) { return st.late && st.factor < 1 ? 'ودرجته الآن ' + ar(Math.round(d.points * st.factor)) + ' من ' + ar(d.points) + ' لأنه بعد موعده' : 'ودرجته ' + ar(d.points) + ' نقطة'; }
+  function closeOf(d, st) { return st.late ? st.close : d.close; }
   function openTxt(hhmm) { var h = +String(hhmm).split(':')[0], m = String(hhmm).split(':')[1]; return 'الساعة ' + ((h % 12) || 12) + (m !== '00' ? ':' + m : '') + (h >= 12 ? ' مساءً' : ' صباحًا'); }
   function mmssLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return ar(String(Math.floor(s / 60)).padStart(2, '0')) + ':' + ar(String(s % 60).padStart(2, '0')); }
-  function testCard() {
-    var x = testToday(); if (!x) return '';
-    var d = x.def, st = x.st, cnt = st.count || d.count, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">📝</span><div><b>' + esc(d.title) + '</b><small>في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
+  function testCard() { return testsNow().map(testCardOf).join(''); }
+  function testCardOf(x) {
+    var d = x.def, st = x.st, cnt = st.count || d.count, h = '<section class="card test-card"><div class="tc-head"><span class="tc-ico" aria-hidden="true">' + (st.late ? '🔁' : '📝') + '</span><div><b>' + esc(d.title) + '</b><small>' + (st.late ? 'فاتك في موعده، وهو مفتوح لك الآن. ' : '') + 'في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '</small></div></div>';
     if (st.state === 'done') h += '<p class="tc-score"><b>' + ar(st.score) + '</b> من ' + ar(d.points) + '</p><p class="muted small center">أجبت ' + ar(st.right) + ' من ' + ar(st.total) + ' إجابة صحيحة، وأُضيفت درجتك إلى نقاطك.</p>';
-    else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(S.test && S.test.n === d.n ? S.test.limit - S.test.used : st.left) + '</b>.</p><a class="btn wide" href="#test">أكمل الاختبار</a>';
+    else if (st.state === 'running') h += '<p>بدأت الاختبار، وبقي من وقته <b class="num">' + mmssLeft(S.test && S.test.n === d.n ? S.test.limit - S.test.used : st.left) + '</b>.</p><button class="btn wide" type="button" data-act="test-resume" data-n="' + d.n + '">أكمل الاختبار</button>';
     else if (st.state === 'soon' && Date.now() < (ME._at || 0) + st.wait) {
       h += '<p>يُفتح الاختبار اليوم ' + openTxt(d.open) + '، إن شاء الله.</p><ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li></ul>';
       clearTimeout(testCard.t); testCard.t = setTimeout(function () { if (S.tab === 'home') render(); }, Math.min(6 * 3600000, (ME._at || 0) + st.wait - Date.now() + 1000));
     }
     else if (!st.approved) h += '<p class="muted">يُنشر الاختبار هنا اليوم بعد قليل، إن شاء الله.</p>';
-    else h += '<ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ودرجته ' + ar(d.points) + ' نقطة</li>' + (d.close ? '<li>مفتوح حتى ' + closeTxt(d.close) + '</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
+    else h += '<ul class="tc-rules"><li>' + ar(cnt) + ' سؤالًا متنوعة</li><li>' + ar(d.minutes) + ' دقيقة</li><li>محاولة واحدة، ' + lateTxt(d, st) + '</li>' + (closeOf(d, st) ? '<li>مفتوح حتى ' + closeTxt(closeOf(d, st)) + '</li>' : '') + '</ul><button class="btn wide" type="button" data-act="test-intro" data-n="' + d.n + '">ابدأ الاختبار</button>';
     return h + '</section>';
   }
   function testIntro(n) {
-    var d = testDef(n), cnt = (testState(n) || {}).count || d.count;
+    var d = testDef(n), ts = testState(n) || {}, cnt = ts.count || d.count;
+    S.testN = n;
     sheet('<div class="ask"><span class="ask-ico" aria-hidden="true">📝</span><h2>' + esc(d.title) + '</h2></div><ul class="tc-rules">' +
       '<li>' + ar(cnt) + ' سؤالًا في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '.</li>' +
-      '<li>المدة ' + ar(d.minutes) + ' دقيقة.</li>' + (d.close ? '<li>يُغلق الاختبار ' + closeTxt(d.close) + '.</li>' : '') +
+      '<li>المدة ' + ar(d.minutes) + ' دقيقة، ' + lateTxt(d, ts) + '.</li>' + (closeOf(d, ts) ? '<li>يُغلق الاختبار ' + closeTxt(closeOf(d, ts)) + '.</li>' : '') +
       '<li>محاولة واحدة فقط، ويُسلَّم الاختبار تلقائيًّا إذا انتهى الوقت.</li>' +
       '<li>تتنقل بين الأسئلة وتغيّر إجابتك متى شئت قبل التسليم.</li></ul>' +
       '<p class="muted small">اختبر نفسك بلا كتاب ولا مساعدة، فالأمانة قبل النقاط.</p>' +
@@ -872,7 +878,15 @@
       testTimer = setInterval(testTick, 1000);
       ME.tests = (ME.tests || []).map(function (t) { return t.n === n ? Object.assign({}, t, { state: 'running', left: res.limit - S.test.used }) : t; });
       if (S.tab === 'test') renderTest();
-    }).catch(function (err) { S.testLoading = false; S.test = null; toast(err.message); location.hash = '#home'; });
+    }).catch(function (err) {
+      S.testLoading = false; S.test = null;
+      if (S.tab !== 'test') return toast(err.message);
+      var auth = err && err.code === 'auth';
+      view.innerHTML = '<section class="card" style="margin-top:12vh;text-align:center"><h2>تعذّر فتح الاختبار</h2><p>' + esc(err.message || 'تحقق من اتصالك.') + '</p>' +
+        (auth ? '<p class="muted small">أغلق المنصة إغلاقًا كاملًا، ثم افتحها من زر البوت من جديد. ووقت الاختبار لا يُحسب إلا وأنت في صفحته.</p>'
+              : '<p class="muted small">ووقت الاختبار لا يُحسب إلا وأنت في صفحته، فلا يضيع عليك شيء.</p><button class="btn wide" type="button" data-act="test-retry" data-n="' + n + '">حاول مرة أخرى</button>') +
+        '<a class="btn ghost wide" href="#home">الصفحة الرئيسية</a></section>';
+    });
   }
   function testTick() {
     var T = S.test; if (!T) return clearInterval(testTimer);
@@ -1079,7 +1093,7 @@
     if (S.tab === 'home') renderHome();
     else if (S.tab === 'session') renderSession();
     else if (S.tab === 'review') renderReview();
-    else if (S.tab === 'test') { if (S.test) renderTest(); else { var tt = testToday(); if (tt) loadTest(tt.def.n); else location.hash = '#home'; } }
+    else if (S.tab === 'test') { if (S.test && S.testN && S.test.n !== S.testN) { saveTest(); S.test = null; } if (S.test) renderTest(); else { var tt = testToday(); if (tt) loadTest(tt.def.n); else location.hash = '#home'; } }
     else renderStats();
   }
   function route() {
@@ -1192,6 +1206,8 @@
     else if (a === 'fc-weak') { var wk = S.fc.weak; S.fc = { list: wk.map(function (c) { return { key: c.key, it: c.it, kind: c.kind, rep: 0 }; }), i: 0, flipped: false, title: 'ما تعثّرت فيه', tally: [0, 0, 0], weak: [] }; render(); window.scrollTo(0, 0); }
     else if (a === 'fc-end') { S.fc = null; clearInterval(fcClock); render(); }
     else if (a === 'test-intro') testIntro(+b.dataset.n);
+    else if (a === 'test-resume') { S.testN = +b.dataset.n; if (location.hash === '#test') render(); else location.hash = '#test'; }
+    else if (a === 'test-retry') { S.testN = +b.dataset.n; loadTest(S.testN); }
     else if (a === 'test-go') { closeSheet(); if (location.hash === '#test') render(); else location.hash = '#test'; }
     else if (a === 't-pick') { var tq = S.test.qs[S.test.i]; setAns(tq.id, +b.dataset.o); renderTest(); }
     else if (a === 'ord-add' || a === 'ord-del' || a === 'ord-reset') {

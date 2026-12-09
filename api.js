@@ -97,6 +97,14 @@ var Api = (function () {
     return q;
   }
   function testPts(s) { var t = s.tests || {}; return Object.keys(t).reduce(function (a, k) { return a + (t[k].submitted ? t[k].score : 0); }, 0); }
+  /* الاختبار الفائت في التجربة كما في الخادم: يُفتح مع كل اختبار بعده، وتنقص درجته ٢٠٪ كل أسبوع، ولا تنزل عن ٤٠٪ */
+  function demoLate(t, today) {
+    if (today <= (t.close || t.date)) return null;
+    var m = ((window.HM_DATA || {}).tests || []).find(function (x) { return x.n > t.n && today >= x.date && today <= (x.close || x.date); });
+    if (!m) return null;
+    var wk = Math.max(1, Math.round((new Date(m.date) - new Date(t.date)) / 6048e5));
+    return { close: m.close || m.date, factor: Math.max(0.4, Math.round((1 - 0.2 * wk) * 100) / 100) };
+  }
   function demoTests(s) {
     var today = localToday(), mine = s.tests || {};
     return ((window.HM_DATA || {}).tests || []).map(function (t) {
@@ -104,6 +112,9 @@ var Api = (function () {
       if (r && r.submitted) { o.state = 'done'; o.right = r.right; o.total = r.total; o.score = r.score; }
       else if (r) { o.state = 'running'; o.left = Math.max(0, t.minutes * 60000 - (r.used || 0)); }
       else o.state = today < t.date ? 'upcoming' : today <= (t.close || t.date) ? 'open' : 'missed';
+      var lw = demoLate(t, today);
+      if (lw && (o.state === 'missed' || (r && !r.submitted && r.late))) { if (!r) o.state = 'open'; o.late = true; o.factor = lw.factor; o.close = lw.close; }
+      o.close = o.close || t.close;
       return o;
     });
   }
@@ -117,11 +128,12 @@ var Api = (function () {
     s.tests = s.tests || {}; var r = s.tests[def.n], all = demoQs(def.n), today = localToday();
     if (a === 'test.start') {
       if (!r) {
-        if (today < def.date || today > (def.close || def.date)) throw new Error(today < def.date ? 'يُفتح الاختبار يوم ' + def.date + ' (أضف &today=' + def.date + ' إلى الرابط للتجربة).' : 'انتهى وقت هذا الاختبار.');
-        r = s.tests[def.n] = { deadline: Date.now() + def.minutes * 60000, answers: {} }; store('hm.demo', s);
+        var lw = demoLate(def, today);
+        if (!lw && (today < def.date || today > (def.close || def.date))) throw new Error(today < def.date ? 'يُفتح الاختبار يوم ' + def.date + ' (أضف &today=' + def.date + ' إلى الرابط للتجربة).' : 'انتهى وقت هذا الاختبار.');
+        r = s.tests[def.n] = { deadline: Date.now() + def.minutes * 60000, answers: {}, late: !!lw, factor: lw ? lw.factor : 1 }; store('hm.demo', s);
       }
       if (r.submitted) return { ok: true, state: 'done', right: r.right, total: r.total, score: r.score };
-      return { ok: true, state: 'running', used: r.used || 0, limit: def.minutes * 60000, seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
+      return { ok: true, state: 'running', used: r.used || 0, limit: def.minutes * 60000, factor: r.factor || 1, seed: 1001, questions: all.map(function (q) { var o = Object.assign({}, q); delete o.a; delete o.item; delete o.ward; return o; }), answers: r.answers };
     }
     if (a === 'test.review') {
       var pv = !!body.preview && qs.has('admin'), ans;
@@ -133,7 +145,7 @@ var Api = (function () {
     }
     if (!r) throw new Error('لم تبدأ هذا الاختبار.');
     if (a === 'test.save') { if (!r.submitted) { r.answers = body.answers; r.used = Math.max(r.used || 0, body.used || 0); store('hm.demo', s); } return { ok: true }; }
-    if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { answers: body.answers || {}, submitted: true, right: right, total: all.length, score: Math.round(right * def.points / all.length) }); store('hm.demo', s); }
+    if (!r.submitted) { var right = grade(all, body.answers || {}); Object.assign(r, { answers: body.answers || {}, submitted: true, right: right, total: all.length, score: Math.round(Math.round(right * def.points / all.length) * (r.factor || 1)) }); store('hm.demo', s); }
     var b = boot(s); b.result = { right: r.right, total: r.total, score: r.score }; return b;
   }
   function boot(s) {

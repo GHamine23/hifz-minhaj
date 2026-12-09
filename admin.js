@@ -255,13 +255,15 @@
     S.tests.forEach(function (t) {
       var d = t.def;
       var editing = S.editing === t.n && t.questions;
-      h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions ? 'ok' : 'late') + '">' + (editing ? 'تعديل' : t.questions ? 'معتمد' : 'لم يُعتمد') + '</span></div>' +
+      h += '<section class="card"><div class="row"><h2>' + esc(d.title) + '</h2><span class="chip ' + (t.questions && !(t.meta && t.meta.auto && !t.started) ? 'ok' : 'late') + '">' + (editing ? 'تعديل' : t.questions ? (t.meta && t.meta.auto && !t.started ? 'بانتظار مراجعتك' : 'روجع واعتُمد') : 'لم يُعتمد') + '</span></div>' +
         '<p class="muted small">' + dateTxt(d.date) + (d.open ? '، من ' + openTxt(d.open) : '، طوال اليوم') + (d.close ? ' حتى الساعة 6 من فجر ' + dateTxt(addDays(d.close, 1)) : '') + ' بتوقيت بلد الطالب. ' + ar(d.count) + ' سؤالًا في ' + ar(d.minutes) + ' دقيقة، من ' + ar(d.points) + ' نقطة، في الأوراد ' + ar(d.wards[0]) + ' إلى ' + ar(d.wards[d.wards.length - 1]) + '. محاولة واحدة.</p>';
       if (!editing) h += testCtlHTML(t);
       if (t.questions && !editing) {
         h += '<div class="stat-grid"><div class="stat"><b>' + ar(t.started) + '</b><span>بدأ</span></div><div class="stat"><b>' + ar(t.submitted) + '</b><span>سلّم</span></div><div class="stat"><b>' + ar(t.avg) + '</b><span>متوسط الدرجة من ' + ar(d.points) + '</span></div></div>';
         if (t.meta && t.meta.ts) h += '<p class="muted small">' + (t.meta.auto ? 'اعتمدته المنصة تلقائيًّا ' : 'اعتُمد ') + esc(fmtTs(String(t.meta.ts).replace(' ', 'T') + ':00+03:00')) + ' (بتوقيت الرياض)' + (t.meta.versions > 1 ? '، وهذا تعديله رقم ' + ar(t.meta.versions - 1) : '') + '.</p>';
+        if (t.meta && t.meta.auto && !t.started) h += '<p class="catch-note">ولّدت المنصة هذه الأسئلة، ولم يراجعها أحد من الإدارة بعد. راجعها في القائمة أدناه، وعدّل ما يلزم، ثم اضغط «راجعتها، اعتمدها». وإن لم تُراجع قبل موعده يُفتح بها كما هي، ويصل أمين تنبيه.</p>';
         h += '<button class="btn soft wide" type="button" data-act="pv-start" data-n="' + t.n + '">👁 عاين الاختبار كما يراه الطالب</button>';
+        if (t.meta && t.meta.auto && !t.started) h += '<button class="btn done-btn wide" type="button" data-act="tq-approve" data-asis="1" data-n="' + t.n + '">✓ راجعتها، اعتمدها كما هي</button>';
         h += '<button class="btn wide" type="button" data-act="tq-edit" data-n="' + t.n + '">✏️ عدّل الأسئلة</button>';
         h += '<p class="muted small">التعديل ممكن في كل وقت: من بدأ الاختبار يكمل بأسئلته ويُصحَّح بها، والأسئلة المعدّلة لمن يبدأ بعد اعتمادها.</p>';
         if (!t.started) h += '<button class="btn ghost" type="button" data-act="tq-withdraw" data-n="' + t.n + '">سحب الاعتماد (لا يُفتح للطلاب حتى تعتمده)</button>';
@@ -613,7 +615,7 @@
       var n2 = +b.dataset.n;
       if (a === 'tq-withdraw' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'تأكيد: اسحب الاعتماد'; return; }
       b.disabled = true;
-      var body = { n: n2 }; if (a === 'tq-approve') body.questions = getDraft(n2);
+      var body = { n: n2 }; if (a === 'tq-approve') body.questions = b.dataset.asis ? testOf(n2).questions : getDraft(n2);
       Api.call('admin.' + (a === 'tq-approve' ? 'test.approve' : 'test.withdraw'), body).then(function (res) {
         if (a === 'tq-withdraw') { var was = testOf(n2).questions; if (was && !getDraft(n2)) setDraft(n2, was); }
         S.tests = res.tests; S.editing = null; closeSheet(); renderTest(); window.scrollTo(0, 0);
